@@ -382,3 +382,8 @@ details.explain .cards{margin:4px 0 14px}
 .count-list{display:grid;gap:8px;margin:8px 0 12px} .count-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
 .count-row span{display:grid} .count-row .mini-in{width:110px;font-size:18px;text-align:right}
 .notice{flex-wrap:wrap} .notice > span{flex:1 1 220px} .notice > .btn{margin-left:auto}
+
+/* settings */
+.settings{display:grid;gap:16px;max-width:720px}
+.acct-head{display:flex;gap:14px;align-items:center;margin-bottom:4px}
+.settings .seg{margin:4px 0 0}

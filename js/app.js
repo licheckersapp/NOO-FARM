@@ -5,6 +5,7 @@ const NAV = [
   ['home', 'Home', 'home'], ['livestock', 'Livestock', 'paw'], ['health', 'Health calendar', 'calendar'], ['production', 'Production', 'drop'],
   ['money', 'Money', 'coins', () => can('see_finance')], ['people', 'People', 'users'], ['tasks', 'Jobs', 'check'], ['equipment', 'Equipment', 'box'],
   ['library', 'Photos and documents', 'image'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
+  ['settings', 'Settings', 'gear'],
 ];
 const TABS = ['home', 'livestock', 'tasks', 'chat'];
 const allowed = id => { const n = NAV.find(x => x[0] === id); return !!n && (!n[3] || n[3]()); };
@@ -80,7 +81,7 @@ Acts['app.signout'] = async () => { closeOverlay(); await sb.auth.signOut(); };
 Acts['app.me'] = () => {
   const m = me();
   openDrawer(m.name, `<p>${badge(ROLES[m.role].label, isTop(m.role) ? 'acc' : 'mute')}</p><p class="muted">${esc(ROLES[m.role].blurb)}</p><dl class="facts"><dt>Email</dt><dd>${esc(m.email)}</dd><dt>Phone</dt><dd>${esc(m.phone || '—')}</dd></dl>
-  <div class="drawer-actions">${Install.installed() ? '' : btn(`${ico('phone', 16)} Install app`, 'install.go', {}, 'ghost')}${btn(`${ico('edit', 16)} My details`, 'ppl.edit', { id: m.id }, 'ghost')}${btn(`${ico('logout', 16)} Sign out`, 'app.signout', {}, 'ghost')}</div>`);
+  <div class="drawer-actions">${Install.installed() ? '' : btn(`${ico('phone', 16)} Install app`, 'install.go', {}, 'ghost')}${btn(`${ico('edit', 16)} My details`, 'ppl.edit', { id: m.id }, 'ghost')}${btn(`${ico('gear', 16)} Settings`, 'nav', { view: 'settings' }, 'ghost')}${btn(`${ico('logout', 16)} Sign out`, 'app.signout', {}, 'ghost')}</div>`);
 };
 
 /* ---------- notifications ---------- */

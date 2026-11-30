@@ -268,7 +268,7 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
   await check('every screen renders cleanly for owner, developer, manager and worker', async () => {
     for (const [who, p] of [['dad', dad], ['dev', dev], ['kato', kato], ['sarah', sarah]]) {
       await ev(p, 'reload()');
-      for (const v of ['home', 'livestock', 'health', 'production', 'money', 'people', 'tasks', 'equipment', 'library', 'chat', 'audit']) {
+      for (const v of ['home', 'livestock', 'health', 'production', 'money', 'people', 'tasks', 'equipment', 'library', 'chat', 'audit', 'settings']) {
         if (!(await ev(p, `allowed('${v}')`))) continue;
         for (const tab of v === 'livestock' ? ['healthy', 'sick', 'sold', 'events', 'reports'] : v === 'production' ? ['milk', 'calc', 'land'] : v === 'people' ? ['team', 'pay', 'access'] : [null]) {
           await ev(p, `${tab ? (v === 'livestock' ? `ui.livTab='${tab}';` : v === 'production' ? `ui.prodTab='${tab}';` : `ui.peopleTab='${tab}';`) : ''}go('${v}')`);
@@ -293,6 +293,18 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await dev.click('[data-act="app.bell"]'); await wait(200); await dev.click('#overlay [data-act="close"]'); await wait(350);
     s = await state(); eq(s.popup, false, 'closing with × works'); eq(s.view, 'livestock', 'closing with × does not change page');
     await back(); s = await state(); eq(s.view, 'home', 'back returns to the page before');
+  });
+  await check('settings: own details, text size kept on the device, update check', async () => {
+    await dev.evaluate(() => go('home')); await act(dev, '[data-act="app.more"]'); await wait(250);
+    await act(dev, '#overlay [data-view="settings"]'); await wait(250);
+    eq(await ev(dev, 'ui.view'), 'settings', 'menu opens settings');
+    await act(dev, '[data-act="set.text"][data-k="large"]'); await wait(150);
+    eq(await ev(dev, 'localStorage.getItem("noo-text-size") + "|" + document.documentElement.style.zoom'), 'large|1.12', 'text size saved and applied');
+    await act(dev, '[data-act="set.text"][data-k="normal"]'); await wait(150);
+    eq(await ev(dev, 'document.documentElement.style.zoom'), '', 'back to normal');
+    await act(dev, '#main [data-act="ppl.edit"]'); await wait(200);
+    await submit(dev, { phone: '+256 700 000 222' });
+    eq(await ev(dev, 'me().phone'), '+256 700 000 222', 'own phone changed from settings');
   });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
