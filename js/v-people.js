@@ -33,7 +33,7 @@ Acts['ppl.tab'] = d => { ui.peopleTab = d.k; render(); };
 function teamTab() {
   const card = u => `<button class="card person ${u.status}" data-act="ppl.open" data-id="${u.id}">${avatar(u.id, 48)}<div class="grow"><b>${esc(u.name)}</b><br><span class="muted small">${esc(ROLES[u.role].label)}</span><br>${u.smartphone ? '' : badge(`${ico('phone', 12)} No smartphone`, 'info')} ${u.status === 'removed' ? badge('Removed', 'bad') : ''}</div>${ico('chev', 16)}</button>`;
   const active = S.users.filter(u => u.status === 'active'), removed = S.users.filter(u => u.status === 'removed');
-  const invites = can('manage_people') && S.invites.length ? `<h4 class="sub">Invited, not signed in yet</h4><ul class="mini">${S.invites.map(i => `<li><span class="grow"><b>${esc(i.name)}</b> · ${esc(ROLES[i.role].label)}<br><small class="muted">${esc(i.email)} · invited ${esc(fmtLong(isoDay(i.ts)))}</small></span>${btn('Cancel invite', 'ppl.uninvite', { id: i.id }, 'sm ghost')}</li>`).join('')}</ul>` : '';
+  const invites = can('manage_people') && S.invites.length ? `<h4 class="sub">Invited, not signed in yet</h4><ul class="mini">${S.invites.map(i => `<li><span class="grow"><b>${esc(i.email)}</b><br><small class="muted">${esc(ROLES[i.role].label)} · invited ${esc(fmtLong(isoDay(i.ts)))}</small></span>${btn('Cancel invite', 'ppl.uninvite', { id: i.id }, 'sm ghost')}</li>`).join('')}</ul>` : '';
   return `${invites}<div class="cards people">${active.map(card).join('')}</div>${removed.length ? `<h4 class="sub">Removed (kept for the records)</h4><div class="cards people">${removed.map(card).join('')}</div>` : ''}`;
 }
 function openPerson(id) {
@@ -61,14 +61,20 @@ function personForm(u) {
   ${check('smartphone', 'Has a smartphone', u ? u.smartphone : true)}<p class="muted small">Without a smartphone, their notices are marked for SMS, and a manager can send photo proof and confirm payments for them.</p>
   ${can('see_payroll') && !self ? field('Monthly pay (UGX)', inp('wage', { type: 'number', min: 0, value: u?.wage ?? 0 })) : ''}`;
 }
+/* An invite needs only the email and the role. The person writes their own name and phone when they first sign in. */
 Acts['ppl.add'] = () => openModal({
-  title: 'Invite a person',
-  body: `${personForm()}${field('Role', sel('role', assignableRoles().map(r => [r, ROLES[r].label]), 'worker'))}<p class="muted small">They join when they first sign in with this email. You can fine-tune what they may do under Roles and access.${me().role !== 'developer' ? ' Only the developer can make someone an Admin.' : ''}</p>`,
-  submit: 'Send invite',
+  title: 'Invite a person', submit: 'Send invite',
+  body: `${field('Their email', inp('email', { type: 'email', required: true, ph: 'name@gmail.com' }), 'They sign in with this email, by Google or with a password.')}
+  ${field('Role', sel('role', assignableRoles().map(r => [r, ROLES[r].label]), 'worker'))}
+  ${field('Job (optional)', inp('job', { ph: 'Herdsman, milker, farm manager…' }))}
+  ${can('see_payroll') ? field('Monthly pay in UGX (optional)', inp('wage', { type: 'number', min: 0 })) : ''}
+  ${check('smartphone', 'Has a smartphone', true)}
+  <p class="muted small">You do not type their name: they confirm their own name and phone the first time they sign in. You can fine-tune what they may do under Roles and access.${me().role !== 'developer' ? ' Only the developer can make someone an Admin.' : ''}</p>`,
   onSubmit: async d => {
-    const r = await act('invite_person', { p_email: d.email, p_full_name: d.name, p_role: d.role, p_phone: d.phone, p_job_title: d.job || null, p_has_smartphone: !!d.smartphone, p_wage: d.wage ? Math.round(num(d.wage)) : null });
+    const email = d.email.trim().toLowerCase();
+    const r = await act('invite_person', { p_email: email, p_role: d.role, p_label: null, p_job_title: d.job || null, p_has_smartphone: !!d.smartphone, p_wage: d.wage ? Math.round(num(d.wage)) : null });
     if (!r.ok) return false;
-    openDrawer('Invite saved', `<p><b>${esc(d.name)}</b> can now join the farm.</p><p>Send them this link and ask them to sign in with <b>${esc(d.email.trim().toLowerCase())}</b>, using Google or a password:</p><p><code>${esc(location.origin + location.pathname)}</code></p><p class="muted small">Until they sign in, they show under “Invited, not signed in yet”.</p>`);
+    openDrawer('Invite saved', `<p><b>${esc(email)}</b> can now join the farm as ${esc(ROLES[d.role].label)}.</p><p>Send them this link and ask them to sign in with that email, using Google or a password:</p><p><code>${esc(location.origin + location.pathname)}</code></p><p class="muted small">Until they sign in, they show under “Invited, not signed in yet”.</p>`);
   },
 });
 Acts['ppl.uninvite'] = async d => { await act('cancel_invite', { p_invite: d.id }, 'Invite cancelled.'); render(); };

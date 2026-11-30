@@ -158,6 +158,9 @@ function renderLogin() {
   if (step === 'reset') inner = `<h2>Choose a new password</h2><form data-auth="reset">${field('New password', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Save password</button></form>`;
   if (step === 'uninvited') inner = `<h2>Not on the farm yet</h2><p><b>${esc(a.email)}</b> was not invited. Ask the farm owner to add this exact email, then sign in again.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
   if (step === 'removed') inner = `<h2>Access removed</h2><p>This account was removed from the farm. If you think this is a mistake, please speak to the owner.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
+  if (step === 'details') { const m = me(); inner = `<h2>Confirm your details</h2><p class="muted">Welcome to the farm. Please check your name and phone. Everyone on the farm sees them in jobs, payments and chat.</p>
+    <form data-auth="details">${field('Your full name', inp('name', { value: m.name === m.email.split('@')[0] ? '' : m.name, required: true, ph: 'First and last name' }))}${field('Your phone number', inp('phone', { type: 'tel', value: m.phone || '', required: true, ph: '+256 7XX XXX XXX' }), 'Used for SMS if you do not use a smartphone.')}
+    ${check('smartphone', 'I use a smartphone', m.smartphone)}${err}<button class="btn primary wide-btn">Save and continue</button></form><p class="links"><button class="link" data-act="app.signout">Not you? Sign out</button></p>`; }
   if (step === 'error') inner = `<h2>Could not open the farm</h2><p>${esc(a.error || '')}</p><button class="btn primary wide-btn" data-act="auth.retry">Try again</button>`;
   $('#app').innerHTML = `<div class="login"><div class="login-art" aria-hidden="true"><div class="giant">NOO</div><div class="glass g1"><b>Livestock</b><small>counted from records</small></div><div class="glass g2"><b>Milk</b><small>litres and money</small></div><div class="glass g3"><b>Proof</b><small>photo-checked work</small></div></div>
   <main class="login-card"><div class="brand big"><span class="wm">N<span class="o">O</span><span class="o o2">O</span></span><small>Farm</small></div>${inner}</main></div>`;
@@ -197,6 +200,13 @@ document.addEventListener('submit', async e => {
     if (error) return fail(authMessage(error));
     ui.auth = { step: 'sent', email }; renderLogin();
   }
+  if (kind === 'details') {
+    const { error } = await sb.rpc('confirm_my_details', { p_full_name: f.name, p_phone: f.phone, p_has_smartphone: !!e.target.elements.smartphone?.checked });
+    if (error) return fail(plainError(error));
+    const { data } = await sb.auth.getSession();
+    if (data.session) enter(data.session);
+    return;
+  }
   if (kind === 'reset') {
     if (f.password.length < 8) return fail('Please use 8 or more characters.');
     if (f.password !== f.again) return fail('The two passwords are not the same.');
@@ -226,6 +236,7 @@ async function enter(session) {
     }
     const m = me();
     if (!m || m.status !== 'active') { ui.auth = { step: m ? 'removed' : 'uninvited', email: session.user.email }; S = null; renderLogin(); return; }
+    if (!m.confirmed) { ui.auth = { step: 'details' }; renderLogin(); return; }   // everyone writes their own name and phone first
     const asked = location.hash.slice(1);   // app shortcuts open a section directly, for example #chat
     ui.authed = true; ui.view = asked && allowed(asked) ? asked : 'home'; ui.auth = { step: 'choose' };
     $('#app').innerHTML = ''; render();

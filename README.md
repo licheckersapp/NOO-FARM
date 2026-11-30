@@ -36,7 +36,7 @@ Google sign-in only returns to addresses listed in Supabase (Authentication → 
 
 ## Test it
 
-See [tests/README.md](tests/README.md): database rule checks (69) and a full browser test where five people run a farm day (24 steps).
+See [tests/README.md](tests/README.md): database rule checks (75) and a full browser test where five people run a farm day (25 steps).
 
 ## How it is built
 
@@ -53,7 +53,8 @@ See [tests/README.md](tests/README.md): database rule checks (69) and a full bro
 - Nothing is deleted. Records are cancelled with a written reason and stay visible. Every edit keeps the old and new value.
 - Money a manager records waits for the owner to approve or query it. Nobody approves their own record.
 - Worker payments: recorded with a transaction ID, confirmed by the worker, matched to the statement.
-- Animal counts come from births, deaths, sales and purchases, never typed. Healthy = count minus animals under care.
+- No numbers or names are typed in for the farm. Every group starts "not counted yet" until the owner side records a head count; after that, births, deaths, sales and purchases keep it right. Healthy = count minus animals under care.
+- Invites need only an email and a role. Each person confirms their own name and phone at first sign-in.
 - Sale prices and photos are owner-only until the owner shares that sale.
 - Private chats are readable only by the two people in them.
 - Only the developer can make someone an Admin.

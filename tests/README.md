@@ -13,20 +13,20 @@ pg_ctl -D /tmp/noo-db -o "-p 55432 -k /tmp -c listen_addresses=127.0.0.1" start
 P="psql -h /tmp -p 55432 -U postgres -v ON_ERROR_STOP=1"
 $P -f supabase/tests/supabase_stub.sql
 for m in supabase/migrations/*.sql; do $P -f "$m"; done
-for t in supabase/tests/0001_people.sql supabase/tests/0003_records.sql supabase/tests/0004_work_chat.sql; do $P -tA -f "$t"; done | grep -c PASS   # 69
+for t in supabase/tests/0001_people.sql supabase/tests/0003_records.sql supabase/tests/0004_work_chat.sql; do $P -tA -f "$t"; done | grep -c PASS   # 75
 ```
 
 Every line must say `PASS`.
 
 ## 2. The whole app in a browser (end to end)
 
-Five people (developer, owner, manager, two workers) sign in and do a farm day: sales, sick animals, daily report,
+Five people (developer, owner, manager, two workers) sign in, confirm their own details, record the first head count, and do a farm day: sales, sick animals, daily report,
 milk, money checks, payments, jobs with photo proof, chat, equipment, private documents, removing a person.
 
 Start from a fresh scratch database (steps above, without the SQL checks), then:
 
 ```bash
-psql -h /tmp -p 55432 -U postgres -c "insert into public.invites (email, full_name, role) values ('dev@example.test', 'Test Developer', 'developer')"
+psql -h /tmp -p 55432 -U postgres -c "insert into public.invites (email, role) values ('dev@example.test', 'developer')"
 npm install
 node tests/fake-supabase.js &      # stand-in for Supabase, using the real database rules
 npm run test:e2e                   # needs Chrome; set CHROME=/path/to/chrome if it is elsewhere

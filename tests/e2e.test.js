@@ -3,6 +3,7 @@
 const puppeteer = require('puppeteer-core');
 const API = 'http://localhost:8801', APP = 'http://localhost:8800/';
 const ok = [], bad = [];
+const NAMES = { 'dev@example.test': 'Test Developer', 'dad@example.test': 'Dad Okecho', 'kato@example.test': 'Kato Joseph', 'sarah@example.test': 'Sarah Nakato', 'moses@example.test': 'Moses Okello' };
 const post = (p, body) => fetch(API + p, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
 const sql = (q, params) => post('/__admin/sql', { sql: q, params });
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -24,7 +25,12 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await page.goto(APP); await page.waitForSelector('form[data-auth="signin"]', { timeout: 10000 });
     await page.type('form[data-auth="signin"] [name=email]', email); await page.type('form[data-auth="signin"] [name=password]', password);
     await page.click('form[data-auth="signin"] button.primary');
-    await page.waitForSelector('#main', { timeout: 15000 });
+    await page.waitForSelector('#main, form[data-auth="details"]', { timeout: 15000 });
+    if (await page.$('form[data-auth="details"]')) {   // first sign-in: the person writes their own name and phone
+      await page.evaluate(n => { const f = document.querySelector('form[data-auth="details"]'); f.elements.name.value = n; f.elements.phone.value = '+256 700 000 111'; }, NAMES[email] || 'Test Person');
+      await page.click('form[data-auth="details"] button.primary');
+      await page.waitForSelector('#main', { timeout: 15000 });
+    }
     return page;
   }
   const ev = (page, js) => page.evaluate(js);
@@ -50,19 +56,24 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
   /* ---------- developer: first sign-in, invites the family and workers ---------- */
   await post('/__admin/user', { email: 'dev@example.test', password: 'testpass123' });
   const dev = await person('dev@example.test', 'testpass123');
-  await check('developer signs in and sees the real cattle count 142', async () => {
-    eq(await ev(dev, 'me().role'), 'developer', 'role'); eq(await ev(dev, "sectionTotal(sectionById('cattle'))"), 142, 'cattle');
+  await check('developer confirms own details; nothing is counted until a head count', async () => {
+    eq(await ev(dev, 'me().role'), 'developer', 'role'); eq(await ev(dev, 'me().name'), 'Test Developer', 'own name saved');
+    eq(await ev(dev, 'notCounted().length'), 17, 'all groups not counted');
+    await go(dev, 'livestock', "ui.section='cattle'"); await act(dev, '[data-act="liv.count"]');
+    await submit(dev, { 'c_cattle-bulls': 7, 'c_cattle-castrates': 10, 'c_cattle-cows': 38, 'c_cattle-male-calves': 34, 'c_cattle-female-calves': 53 });
+    eq(await ev(dev, "sectionTotal(sectionById('cattle'))"), 142, 'cattle after head count');
+    eq(await ev(dev, "sectionCounted(sectionById('cattle'))"), true, 'cattle counted');
   });
-  const invite = async (page, email, name, role, smart = true) => {
+  const invite = async (page, email, role, smart = true) => {
     await go(page, 'people', "ui.peopleTab='team'"); await act(page, '[data-act="ppl.add"]');
-    await submit(page, { email, name, role, phone: '+256700000000', smartphone: smart, wage: 250000 });
+    await submit(page, { email, role, smartphone: smart, wage: 250000 });
     await page.evaluate(() => closeOverlay());
   };
   await check('developer invites the owner, a manager and two workers', async () => {
-    await invite(dev, 'dad@example.test', 'Dad Okecho', 'owner');
-    await invite(dev, 'kato@example.test', 'Kato Joseph', 'manager');
-    await invite(dev, 'sarah@example.test', 'Sarah Nakato', 'worker');
-    await invite(dev, 'moses@example.test', 'Moses Okello', 'worker', false);
+    await invite(dev, 'dad@example.test', 'owner');
+    await invite(dev, 'kato@example.test', 'manager');
+    await invite(dev, 'sarah@example.test', 'worker');
+    await invite(dev, 'moses@example.test', 'worker', false);
     eq((await sql("select count(*)::int n from invites where accepted_at is null and email like '%@example.test'")).at(0).n, 4, 'open invites');
   });
   for (const e of ['dad', 'kato', 'sarah', 'moses']) await post('/__admin/user', { email: `${e}@example.test`, password: 'testpass123' });
@@ -247,6 +258,13 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
   });
 
   /* ---------- every screen renders for every role with real data ---------- */
+  await check('a correction needs a reason; the number shown is exactly what was counted', async () => {
+    await ev(dad, "reload().then(()=>{ui.section='cattle';go('livestock')})"); await wait(400); await act(dad, '[data-act="liv.count"]');
+    let refused = false; try { await submit(dad, { 'c_cattle-cows': 40 }); } catch { refused = true; }
+    eq(refused, true, 'no reason refused'); await ev(dad, 'closeOverlay()');
+    await act(dad, '[data-act="liv.count"]'); await submit(dad, { 'c_cattle-cows': 40, reason: 'Recount with Kato' });
+    eq(await ev(dad, "catCount(findCat('cattle-cows').cat)"), 40, 'cows');
+  });
   await check('every screen renders cleanly for owner, developer, manager and worker', async () => {
     for (const [who, p] of [['dad', dad], ['dev', dev], ['kato', kato], ['sarah', sarah]]) {
       await ev(p, 'reload()');

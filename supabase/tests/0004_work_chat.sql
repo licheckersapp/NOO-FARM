@@ -10,7 +10,7 @@ begin execute sql; return 'FAIL (no error): ' || msg; exception when others then
 reset role;
 -- Peter has no smartphone
 select pg_temp.act(:'dad');
-select public.invite_person('peter@noo.farm', 'Peter Okot', 'worker', null, null, false) is not null;
+select public.invite_person('peter@noo.farm', 'worker', 'Peter Okot', null, false) is not null;
 reset role;
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000006', 'peter@noo.farm');
 \set peter '00000000-0000-0000-0000-000000000006'

@@ -21,8 +21,16 @@ Views.livestock = () => {
 
   const actions = can('add_records') ? `${btn(`${ico('plus', 16)} Daily report`, 'liv.report', {}, 'primary')}${btn('Record birth, death or sale', 'liv.event', {})}${btn('New section', 'liv.sec.add', {}, 'ghost')}` : '';
   const head = pageHead('Livestock', 'Counts are worked out from recorded events, so nobody can type a wrong total.', actions);
-  const secChips = `<div class="chips sections">${S.sections.map(s => `<button class="chip big ${s.id === sec.id ? 'on' : ''}" data-act="liv.pick" data-k="${s.id}"><span>${s.icon}</span> ${esc(s.name)} <b>${sectionTotal(s)}</b></button>`).join('')}</div>`;
-  const counters = `<div class="counters">${sec.cats.map(c => `<div class="counter"><small>${esc(c.name)}</small><b class="num">${catCount(c)}</b>${isTop(me().role) ? `<button class="link tiny" data-act="liv.opening" data-id="${c.id}" aria-label="Set the starting count of ${esc(c.name)}">Set starting count</button>` : ''}</div>`).join('')}<div class="counter total"><small>Total ${esc(sec.name)}</small><b class="num">${total}</b></div></div>`;
+  const secChips = `<div class="chips sections">${S.sections.map(s => `<button class="chip big ${s.id === sec.id ? 'on' : ''}" data-act="liv.pick" data-k="${s.id}"><span>${s.icon}</span> ${esc(s.name)} <b>${showTotal(s)}</b></button>`).join('')}</div>`;
+  const counter = c => (c.counted
+    ? `<div class="counter"><small>${esc(c.name)}</small><b class="num">${catCount(c)}</b></div>`
+    : `<div class="counter todo"><small>${esc(c.name)}</small><b class="num">—</b><span class="tiny-note">Not counted yet</span></div>`);
+  const counters = `<div class="counters">${sec.cats.map(counter).join('')}<div class="counter total"><small>Total ${esc(sec.name)}</small><b class="num">${showTotal(sec)}</b>${sectionCounted(sec) && top ? `<button class="link tiny on-dark" data-act="liv.count">Correct a count</button>` : ''}</div></div>`;
+  const uncounted = sec.cats.filter(c => !c.counted);
+  const countNote = !sec.cats.length ? `<div class="notice info">${ico('alert', 18)}<span>${esc(sec.name)} has no groups yet.</span></div>`
+    : !uncounted.length ? ''
+    : top ? `<div class="notice warn">${ico('alert', 18)}<span><b>${uncounted.length === sec.cats.length ? `The ${esc(sec.name.toLowerCase())} have not been counted yet.` : `${uncounted.length} ${plural(uncounted.length, 'group is', 'groups are')} not counted yet.`}</b> Count them once. After that, births, deaths and sales keep the numbers right by themselves.</span>${btn('Record the head count', 'liv.count', {}, 'sm primary')}</div>`
+    : `<div class="notice info">${ico('alert', 18)}<span>Waiting for the owner to record the first head count of the ${esc(sec.name.toLowerCase())}.</span></div>`;
   const nudge = needReport && can('add_records') ? `<div class="notice warn">${ico('alert', 18)}<span>No daily report for ${esc(sec.name)} today yet.</span>${btn('Write it now', 'liv.report', {}, 'sm')}</div>` : '';
 
   let panel = '';
@@ -35,7 +43,7 @@ Views.livestock = () => {
   } else panel = reports.length ? `<div class="cards">${reports.map(r => reportCard(r)).join('')}</div>` : empty('No daily reports yet', '');
 
   const tabItems = [['healthy', `Healthy (${healthyN})`], ['sick', `Sick (${sickN})`], ['sold', `Sold (${sales.length})`], ['events', 'Births, deaths, sales'], ['reports', `Daily reports (${reports.length})`]];
-  return `${head}${secChips}${counters}${nudge}${tabs(tabItems, ui.livTab, 'liv.tab')}<div class="panel">${panel}</div>`;
+  return `${head}${secChips}${countNote}${counters}${nudge}${tabs(tabItems, ui.livTab, 'liv.tab')}<div class="panel">${panel}</div>`;
 };
 
 /* Healthy = the group's count minus the animals under treatment. It is worked out, never typed. */
@@ -99,16 +107,26 @@ Acts['liv.sec.add'] = () => openModal({
   },
 });
 
-/* The owner side sets a group's starting count once (for example after the first head count). Later changes come from events. */
-Acts['liv.opening'] = d => {
-  const f = findCat(d.id); if (!f) return;
+/* Head count (owner side): how many animals are in each group today. The first count needs no reason; a correction does.
+   After that, births, deaths and sales keep every number right by themselves. */
+Acts['liv.count'] = () => {
+  const sec = sectionById(ui.section);
+  const anyCounted = sec.cats.some(c => c.counted);
   openModal({
-    title: `Starting count: ${f.cat.name}`,
-    body: `<p class="muted small">Use this only to set the real number from a head count. Births, deaths and sales after that are recorded as events.</p>${field('Starting count', inp('count', { type: 'number', min: 0, value: f.cat.base, required: true }))}${field('Reason', area('reason', '', { required: true, rows: 2, ph: 'Head count on 1 December by Kato and Dad' }))}`,
-    onSubmit: async v => (await act('set_opening_count', { p_category: f.cat.id, p_count: Math.floor(num(v.count)), p_reason: v.reason }, 'Starting count saved.')).ok || false,
+    title: `Head count: ${sec.name}`, submit: 'Save head count',
+    body: `<p class="muted small">Count the animals in each group today and type the numbers. Leave a box empty if you have not counted that group yet.</p>
+      <div class="count-list">${sec.cats.map(c => `<label class="count-row"><span><b>${esc(c.name)}</b><small class="muted">${c.counted ? `Now ${catCount(c)}` : 'Not counted yet'}</small></span><input class="mini-in" type="number" min="0" inputmode="numeric" name="c_${c.id}" value="${c.counted ? catCount(c) : ''}" aria-label="${esc(c.name)}"></label>`).join('')}</div>
+      ${anyCounted ? field('Why are you changing a count? (needed only when correcting)', area('reason', '', { rows: 2, ph: 'Recount on 1 December with Kato' })) : ''}`,
+    onSubmit: async d => {
+      const counts = sec.cats.filter(c => d['c_' + c.id] !== '' && d['c_' + c.id] !== undefined)
+        .map(c => ({ category: c.id, count: Math.floor(num(d['c_' + c.id])), counted: c.counted, now: catCount(c) }))
+        .filter(x => !x.counted || x.count !== x.now);
+      if (!counts.length) { toast('Nothing to save: type at least one new number.', 'bad'); return false; }
+      if (counts.some(x => x.counted) && (d.reason || '').trim().length < 3) { toast('Please write why a count is being corrected.', 'bad'); return false; }
+      return (await act('record_head_count', { p_counts: counts.map(({ category, count }) => ({ category, count })), p_reason: d.reason || '' }, 'Head count saved.')).ok || false;
+    },
   });
 };
-
 
 function salePart(e) {
   const seeIt = !e || canSeeSale(e);
@@ -132,7 +150,8 @@ Acts['liv.event'] = () => {
   openModal({
     title: `Record an event: ${sec.name}`, body: eventForm(sec),
     onSubmit: async (d, files) => {
-      const qty = Math.max(1, Math.floor(num(d.qty)));
+      const qty = Math.max(1, Math.floor(num(d.qty))), cat = findCat(d.cat)?.cat;
+      if (EVENT_TYPES[d.type].sign < 0 && !cat?.counted) { toast(`“${cat?.name}” is not counted yet. The owner records the head count first.`, 'bad'); return false; }
       const paths = d.type === 'sale' ? await tryUpload('sales', (files.photos || []).slice(0, 4)) : [];
       if (paths === null) return false;
       const r = await act('add_livestock_event', {

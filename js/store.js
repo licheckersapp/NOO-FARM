@@ -42,6 +42,10 @@ const healthyCount = cat => Math.max(0, catCount(cat) - sickNow(cat));
 const VIS_LABEL = { team: 'Everyone on the farm', owner: 'Owner side only' };
 const canSeeSale = e => e.vis === 'team' || isTop(me().role) || e.by === S.meId;
 const sectionTotal = sec => sum(sec.cats, catCount);
+/* A group is "not counted yet" until the owner side records its first head count. Not counted is not the same as 0. */
+const sectionCounted = sec => sec.cats.length > 0 && sec.cats.every(c => c.counted);
+const notCounted = () => S.sections.flatMap(s => s.cats.filter(c => !c.counted));
+const showTotal = sec => (sec.cats.some(c => c.counted) ? String(sectionTotal(sec)) : '—');
 const totalAnimals = () => sum(S.sections, sectionTotal);
 function youngCat(sec, sex) {
   const young = sec.cats.filter(c => c.young);
@@ -99,6 +103,8 @@ function attention() {
   if (over) add('bad', `${over} health ${plural(over, 'job is', 'jobs are')} overdue`, 'health');
   const soon = S.schedules.filter(s => dueState(s) === 'soon').length;
   if (soon) add('info', `${soon} health ${plural(soon, 'job')} due in the next 3 days`, 'health');
+  const uncounted = notCounted().length;
+  if (uncounted && isTop(u.role)) add('warn', `${uncounted} animal ${plural(uncounted, 'group is', 'groups are')} not counted yet. Record the head count`, 'livestock', { section: S.sections.find(s => !sectionCounted(s))?.id });
   const sick = sum(S.sick.filter(s => s.status !== 'recovered'), s => s.qty || 1);
   if (sick) add('warn', `${sick} sick ${plural(sick, 'animal')} under care`, 'livestock', { livTab: 'sick' });
   const short = S.inventory.filter(i => i.counted < i.expected).length;

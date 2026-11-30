@@ -54,14 +54,14 @@ function shape(raw) {
   raw.user_perms.forEach(r => { (overrides[r.user_id] ||= {})[r.perm] = r.allowed; });
   out.users = raw.profiles.map(p => ({
     id: p.id, name: p.full_name, handle: p.handle, role: p.role, email: p.email, phone: p.phone || '', job: p.job_title || '',
-    smartphone: p.has_smartphone, wage: p.wage || 0, since: p.started_on, status: p.status, edits: mapEdits(p.edits),
+    smartphone: p.has_smartphone, wage: p.wage || 0, since: p.started_on, status: p.status, confirmed: p.details_confirmed, edits: mapEdits(p.edits),
     removal: p.status === 'removed' ? { reason: p.removed_reason, note: '', ts: p.removed_at, by: p.removed_by } : null,
     perms: permsFor(out.permList, p.role, overrides[p.id] || {}), custom: overrides[p.id] || {},
   }));
-  out.invites = raw.invites.filter(i => !i.accepted_at && !i.cancelled_at).map(i => ({ id: i.id, email: i.email, name: i.full_name, role: i.role, ts: i.created_at, by: i.invited_by }));
+  out.invites = raw.invites.filter(i => !i.accepted_at && !i.cancelled_at).map(i => ({ id: i.id, email: i.email, name: i.full_name || i.email, role: i.role, ts: i.created_at, by: i.invited_by }));
 
   const catsBySec = {};
-  raw.categories.sort((a, b) => a.sort - b.sort).forEach(c => (catsBySec[c.section_id] ||= []).push({ id: c.id, name: c.name, base: c.opening_count, young: c.young, sex: c.sex, edits: mapEdits(c.edits) }));
+  raw.categories.sort((a, b) => a.sort - b.sort).forEach(c => (catsBySec[c.section_id] ||= []).push({ id: c.id, name: c.name, base: c.opening_count ?? 0, counted: c.opening_count !== null, young: c.young, sex: c.sex, edits: mapEdits(c.edits) }));
   out.sections = raw.sections.sort((a, b) => a.sort - b.sort).map(s => ({ id: s.id, name: s.name, icon: s.icon, cats: catsBySec[s.id] || [] }));
   const secOfCat = Object.fromEntries(raw.categories.map(c => [c.id, c.section_id]));
 

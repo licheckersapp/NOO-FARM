@@ -145,7 +145,7 @@ code{background:var(--mute-bg);padding:1px 6px;border-radius:6px;font-size:13px}
 /* ---------- forms ---------- */
 .field{display:block;margin:0 0 14px} .field>span{display:block;font-weight:600;font-size:13px;margin-bottom:5px}
 .field small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
-input[type=text],input[type=number],input[type=email],input[type=password],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #d6cfbc;background:#fff}
+input[type=text],input[type=number],input[type=email],input[type=tel],input[type=password],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #d6cfbc;background:#fff}
 input[type=file]{width:100%;padding:9px;border:1px dashed #cfc7b2;border-radius:10px;background:#fff}
 textarea{resize:vertical}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -375,3 +375,10 @@ details.explain{margin-top:16px;background:var(--paper);border:1px solid var(--l
 details.explain summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:none;display:flex;justify-content:space-between}
 details.explain summary::after{content:'+';font-size:20px;line-height:1;color:var(--muted)} details.explain[open] summary::after{content:'−'}
 details.explain .cards{margin:4px 0 14px}
+
+/* groups that are not counted yet */
+.counter.todo{border-style:dashed} .counter.todo .num{color:var(--muted)} .tiny-note{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.link.on-dark{color:#E9C46A}
+.count-list{display:grid;gap:8px;margin:8px 0 12px} .count-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.count-row span{display:grid} .count-row .mini-in{width:110px;font-size:18px;text-align:right}
+.notice{flex-wrap:wrap} .notice > span{flex:1 1 220px} .notice > .btn{margin-left:auto}

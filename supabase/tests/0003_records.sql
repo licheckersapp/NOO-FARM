@@ -9,8 +9,16 @@ begin execute sql; return 'FAIL (no error): ' || msg; exception when others then
 reset role;
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000005', 'sarah@noo.farm');
 
--- counts come from the paper form
-select case when sum(total) = 142 then 'PASS cattle total 142' else 'FAIL ' || sum(total) end from public.category_counts where section_id = 'cattle';
+-- nothing is counted until the owner records a head count
+select case when bool_and(not counted) then 'PASS every group starts not counted' else 'FAIL' end from public.category_counts;
+select pg_temp.act(:'kato');
+select pg_temp.expect_error($$select public.record_head_count('[{"category":"cattle-cows","count":38}]')$$, 'manager cannot record a head count');
+reset role;
+select pg_temp.act(:'dad');
+select public.record_head_count('[{"category":"cattle-bulls","count":7},{"category":"cattle-castrates","count":10},{"category":"cattle-cows","count":38},{"category":"cattle-male-calves","count":34},{"category":"cattle-female-calves","count":53}]');
+select pg_temp.expect_error($$select public.record_head_count('[{"category":"cattle-cows","count":40}]')$$, 'correcting a count needs a reason');
+reset role;
+select case when sum(total) = 142 and bool_and(counted) then 'PASS first head count recorded: cattle 142' else 'FAIL ' || sum(total) end from public.category_counts where section_id = 'cattle';
 
 -- manager records a sale with a price: money waits, price stays private, count drops
 select pg_temp.act(:'kato');
@@ -87,3 +95,15 @@ reset role;
 set role anon;
 select pg_temp.expect_error($$select count(*) from public.ledger$$, 'signed-out visitors have no table rights');
 reset role;
+
+-- a later correction keeps the recorded events on top of the new number
+select pg_temp.act(:'dad');
+select public.record_head_count('[{"category":"cattle-cows","count":40}]', 'Recount after market day');
+reset role;
+select case when total = 40 then 'PASS corrected count shows exactly what was counted' else 'FAIL ' || total end from public.category_counts where category_id = 'cattle-cows';
+-- people confirm their own details
+select pg_temp.act(:'kato');
+select pg_temp.expect_error($$select public.confirm_my_details('K', '', true)$$, 'details need a real name and phone');
+select public.confirm_my_details('Kato Joseph Mukasa', '+256 700 123 456', true);
+reset role;
+select case when details_confirmed and full_name = 'Kato Joseph Mukasa' then 'PASS person confirmed their own details' else 'FAIL' end from public.profiles where id = :'kato';
