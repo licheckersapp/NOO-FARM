@@ -2,11 +2,11 @@
 /* Offline support. The app's own files are kept on the device so the app opens with no signal.
    Data from the server (Supabase) is never stored here: it always comes fresh from the network.
    Raise VERSION on every release so phones pick up the new files. */
-const VERSION = 'noo-v6';
+const VERSION = 'noo-v7';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/vendor/supabase-2.120.0.js', 'js/config.js', 'js/db.js',
   'js/util.js', 'js/data.js', 'js/store.js', 'js/ui.js', 'js/v-home.js', 'js/v-livestock.js', 'js/v-health.js', 'js/v-production.js',
-  'js/v-money.js', 'js/v-people.js', 'js/v-tasks.js', 'js/v-equipment.js', 'js/v-library.js', 'js/v-chat.js', 'js/v-audit.js', 'js/install.js', 'js/app.js',
+  'js/v-money.js', 'js/v-people.js', 'js/v-tasks.js', 'js/v-equipment.js', 'js/v-library.js', 'js/v-chat.js', 'js/v-audit.js', 'js/history.js', 'js/install.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

@@ -71,6 +71,7 @@ function render() {
   if (ui.view === 'home') animateCounters($('#main'));
   if (ui.view === 'production' && ui.prodTab === 'calc') calcUpdate();
   if (ui.view === 'chat') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
+  AppHistory.sync();
 }
 
 const installItem = () => (Install.installed() ? '' : `<li><button data-act="install.go">${ico('phone')}<span>Install app on this device</span></button></li>`);
@@ -169,8 +170,10 @@ function renderLogin() {
 Acts['auth.step'] = d => { ui.auth = { step: d.k, email: ui.auth.email }; renderLogin(); };
 Acts['auth.retry'] = () => boot();
 Acts['auth.google'] = async () => {
-  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: appUrl() } });
-  if (error) { ui.auth = { step: 'choose', error: plainError(error) }; renderLogin(); }
+  /* replace(), not a normal jump: the sign-in page is not left behind for the back button to return to */
+  const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: appUrl(), skipBrowserRedirect: true } });
+  if (error) { ui.auth = { step: 'choose', error: plainError(error) }; renderLogin(); return; }
+  location.replace(data.url);
 };
 const AUTH_ERRORS = [
   [/Invalid login credentials/i, 'Email or password is not right. If you always use Google, tap “Continue with Google”.'],
@@ -240,6 +243,7 @@ async function enter(session) {
     if (!m.confirmed) { ui.auth = { step: 'details' }; renderLogin(); return; }   // everyone writes their own name and phone first
     const asked = location.hash.slice(1);   // app shortcuts open a section directly, for example #chat
     ui.authed = true; ui.view = asked && allowed(asked) ? asked : 'home'; ui.auth = { step: 'choose' };
+    AppHistory.start(ui.view);
     $('#app').innerHTML = ''; render();
     markDelivered(); startLive();
     setTimeout(() => Install.showCard(), 2500);   // after the home screen has settled, never on top of sign-in

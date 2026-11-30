@@ -282,6 +282,27 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await go(dad, 'audit'); const rows = await dad.$$eval('#main tr', x => x.length); if (rows < 10) throw new Error('audit rows ' + rows);
   });
 
+  await check('back button walks back through the app and asks before leaving', async () => {
+    const back = async () => { await dev.evaluate(() => history.back()); await wait(350); };
+    const state = () => dev.evaluate(() => ({ view: ui.view, popup: !!document.querySelector('#overlay').innerHTML, toast: [...document.querySelectorAll('.toast')].map(t => t.textContent).join('|') }));
+    await dev.evaluate(() => go('home')); await wait(200);
+    await dev.click('#nav [data-view="livestock"]'); await wait(200);
+    await dev.click('[data-act="app.bell"]'); await wait(200);
+    eq((await state()).popup, true, 'bell opens a popup');
+    await back(); let s = await state(); eq(s.popup, false, 'back closes the popup'); eq(s.view, 'livestock', 'and stays on the page');
+    await dev.click('[data-act="app.bell"]'); await wait(200); await dev.click('#overlay [data-act="close"]'); await wait(350);
+    s = await state(); eq(s.popup, false, 'closing with × works'); eq(s.view, 'livestock', 'closing with × does not change page');
+    await back(); s = await state(); eq(s.view, 'home', 'back returns to the page before');
+  });
+  await check('back on the first page stays and asks for a second press', async () => {
+    const fresh = await person('dev@example.test', 'testpass123');
+    await fresh.evaluate(() => history.back()); await wait(350);
+    const s = await fresh.evaluate(() => ({ view: ui.view, main: !!document.querySelector('#main'), toast: [...document.querySelectorAll('.toast')].map(t => t.textContent).join('|') }));
+    eq(s.main && s.view, 'home', 'still in the app'); if (!/back again/.test(s.toast)) throw new Error('no "press back again" message: ' + s.toast);
+    await wait(2900); eq(await fresh.evaluate(() => !!history.state && !history.state.edge), true, 'guard step comes back after the wait');
+    await fresh.browserContext().close();
+  });
+
   await dad.screenshot({ path: require('path').join(require('os').tmpdir(), 'e2e-owner.png') });
   console.log(ok.join('\n')); console.log(bad.length ? bad.join('\n') : '\nAll steps passed.');
   console.log(errors.length ? 'PAGE ERRORS:\n' + [...new Set(errors)].join('\n') : 'No page errors.');

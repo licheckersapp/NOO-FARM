@@ -38,6 +38,7 @@ function openModal({ title, body, submit = 'Save', danger = false, wide = false,
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${esc(title)}</h3><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><form id="modal-form"><div class="modal-body">${body}</div><footer><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(submit)}</button></footer></form></div>`;
   document.body.classList.add('noscroll');
   labelTables($('#overlay'));
+  AppHistory.sync();
   $('#modal-form [name]:not([type=hidden])')?.focus({ preventScroll: true });
 }
 function openDrawer(title, body, { sub = '' } = {}) {
@@ -46,12 +47,14 @@ function openDrawer(title, body, { sub = '' } = {}) {
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><div><h3>${esc(title)}</h3>${sub ? `<p class="muted small">${sub}</p>` : ''}</div><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><div class="drawer-body">${body}</div></aside>`;
   document.body.classList.add('noscroll');
   labelTables($('#overlay'));
+  AppHistory.sync();
 }
 function closeOverlay() {
   overlayToken++;
   formHandler = null;
   $('#overlay').innerHTML = '';
   document.body.classList.remove('noscroll');
+  AppHistory.sync();
 }
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'modal-form') return;
