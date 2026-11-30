@@ -72,12 +72,13 @@ function render() {
   if (ui.view === 'chat') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
 }
 
-Acts['app.more'] = () => openDrawer('Menu', `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}</ul>`);
+const installItem = () => (Install.installed() ? '' : `<li><button data-act="install.go">${ico('phone')}<span>Install app on this device</span></button></li>`);
+Acts['app.more'] = () => openDrawer('Menu', `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}${installItem()}</ul>`);
 Acts['app.signout'] = async () => { closeOverlay(); await sb.auth.signOut(); };
 Acts['app.me'] = () => {
   const m = me();
   openDrawer(m.name, `<p>${badge(ROLES[m.role].label, isTop(m.role) ? 'acc' : 'mute')}</p><p class="muted">${esc(ROLES[m.role].blurb)}</p><dl class="facts"><dt>Email</dt><dd>${esc(m.email)}</dd><dt>Phone</dt><dd>${esc(m.phone || '—')}</dd></dl>
-  <div class="drawer-actions">${btn(`${ico('edit', 16)} My details`, 'ppl.edit', { id: m.id }, 'ghost')}${btn(`${ico('logout', 16)} Sign out`, 'app.signout', {}, 'ghost')}</div>`);
+  <div class="drawer-actions">${Install.installed() ? '' : btn(`${ico('phone', 16)} Install app`, 'install.go', {}, 'ghost')}${btn(`${ico('edit', 16)} My details`, 'ppl.edit', { id: m.id }, 'ghost')}${btn(`${ico('logout', 16)} Sign out`, 'app.signout', {}, 'ghost')}</div>`);
 };
 
 /* ---------- notifications ---------- */
@@ -224,14 +225,16 @@ async function enter(session) {
     }
     const m = me();
     if (!m || m.status !== 'active') { ui.auth = { step: m ? 'removed' : 'uninvited', email: session.user.email }; S = null; renderLogin(); return; }
-    ui.authed = true; ui.view = 'home'; ui.auth = { step: 'choose' };
+    const asked = location.hash.slice(1);   // app shortcuts open a section directly, for example #chat
+    ui.authed = true; ui.view = asked && allowed(asked) ? asked : 'home'; ui.auth = { step: 'choose' };
     $('#app').innerHTML = ''; render();
     markDelivered(); startLive();
+    setTimeout(() => Install.showCard(), 2500);   // after the home screen has settled, never on top of sign-in
   })().finally(() => { entering = null; });
   return entering;
 }
 function leave() {
-  stopLive(); S = null; ui.authed = false; ui.auth = { step: 'choose' }; closeOverlay(); $('#app').innerHTML = ''; renderLogin();
+  Install.hideCard(); stopLive(); S = null; ui.authed = false; ui.auth = { step: 'choose' }; closeOverlay(); $('#app').innerHTML = ''; renderLogin();
 }
 async function boot() {
   const { data } = await sb.auth.getSession();

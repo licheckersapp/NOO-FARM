@@ -15,6 +15,17 @@ It installs from a link on Android, iPhone, Windows, Mac and Linux (a Progressiv
 | Hosting on Cloudflare Pages | Automatic on every push to `main` (`.github/workflows/deploy.yml`) |
 | Text messages (SMS) to workers without smartphones | Notices are marked for SMS; sending needs an SMS provider |
 
+## Install it on a phone or computer
+
+Open **https://noo-farm.pages.dev** and sign in. A small card offers to install the app.
+
+- **Android:** tap **Install**, then **Install** again in Chrome's box. NOO Farm appears in the app drawer and home screen like any app. No Play Store needed.
+- **iPhone / iPad:** open the link in **Safari**, tap **Share**, then **Add to Home Screen**. The card shows these steps.
+- **Computer (Chrome or Edge):** tap **Install**, or the install icon at the right of the address bar.
+
+The card never shows inside the installed app, and **Not now** hides it for 14 days. **Menu → Install app on this device** is always there.
+Updates arrive by themselves: the app checks for new files each time it opens.
+
 ## Run it on your computer
 
 ```bash
