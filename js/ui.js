@@ -1,0 +1,129 @@
+'use strict';
+/* Shared interface pieces: dialogs, drawers, form fields, badges, and click handling. */
+
+const Views = {};   // Views.money = () => html
+const Acts = {};    // Acts['money.add'] = (dataset, event, element) => {}
+const Changes = {}; // handlers for <select data-change="name">
+let overlayToken = 0;
+let formHandler = null;
+
+/* ---------- small building blocks ---------- */
+const badge = (text, tone = 'mute') => `<span class="badge ${tone}">${text}</span>`;
+const avatar = (id, size = 32) => {
+  const u = userById(id); const n = u ? u.name : '?';
+  const hue = [...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;background:hsl(${hue} 32% 86%);color:hsl(${hue} 40% 24%)" title="${esc(n)}">${esc(n.split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`;
+};
+const person = id => `<span class="who">${avatar(id, 22)} ${esc(nameOf(id))}</span>`;
+const empty = (title, text) => `<div class="empty"><b>${esc(title)}</b><span>${esc(text || '')}</span></div>`;
+const lockNote = text => `<div class="lock">${ico('lock', 16)} <span>${esc(text)}</span></div>`;
+const pageHead = (title, sub, actions = '') => `<header class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div><div class="head-actions">${actions}</div></header>`;
+const btn = (label, act, data = {}, cls = '') => `<button class="btn ${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${label}</button>`;
+const tabs = (items, current, act) => `<div class="seg" role="tablist">${items.map(([k, l]) => `<button role="tab" aria-selected="${k === current}" class="${k === current ? 'on' : ''}" data-act="${act}" data-k="${esc(k)}">${l}</button>`).join('')}</div>`;
+const chips = (items, current, act) => `<div class="chips">${items.map(([k, l]) => `<button class="chip ${k === current ? 'on' : ''}" data-act="${act}" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
+
+/* ---------- form fields ---------- */
+const field = (label, input, hint) => `<label class="field"><span>${label}</span>${input}${hint ? `<small>${hint}</small>` : ''}</label>`;
+const inp = (name, o = {}) => `<input name="${name}" type="${o.type || 'text'}" value="${esc(o.value ?? '')}" ${o.required ? 'required' : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.min !== undefined ? `min="${o.min}"` : ''} ${o.max !== undefined ? `max="${o.max}"` : ''} ${o.step ? `step="${o.step}"` : ''} ${o.id ? `id="${o.id}"` : ''} ${o.inputmode ? `inputmode="${o.inputmode}"` : ''} ${o.list ? `list="${o.list}"` : ''} autocomplete="off">`;
+const sel = (name, options, value, o = {}) => `<select name="${name}" ${o.required ? 'required' : ''} ${o.change ? `data-change="${o.change}"` : ''}>${options.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
+const area = (name, value = '', o = {}) => `<textarea name="${name}" rows="${o.rows || 3}" ${o.required ? 'required' : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''}>${esc(value)}</textarea>`;
+const check = (name, label, on) => `<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
+const fileIn = (name, label, o = {}) => `<label class="field"><span>${label}</span><input type="file" name="${name}" ${o.accept === undefined ? 'accept="image/*"' : o.accept ? `accept="${o.accept}"` : ''} ${o.multiple ? 'multiple' : ''}><small>${o.hint || 'Take a photo or choose one from your phone.'}</small></label>`;
+const row2 = (a, b) => `<div class="row2">${a}${b}</div>`;
+
+/* ---------- dialogs and drawers ---------- */
+function openModal({ title, body, submit = 'Save', danger = false, wide = false, onSubmit }) {
+  overlayToken++;
+  formHandler = onSubmit;
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${esc(title)}</h3><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><form id="modal-form"><div class="modal-body">${body}</div><footer><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(submit)}</button></footer></form></div>`;
+  document.body.classList.add('noscroll');
+  $('#modal-form [name]:not([type=hidden])')?.focus({ preventScroll: true });
+}
+function openDrawer(title, body, { sub = '' } = {}) {
+  overlayToken++;
+  formHandler = null;
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><div><h3>${esc(title)}</h3>${sub ? `<p class="muted small">${sub}</p>` : ''}</div><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><div class="drawer-body">${body}</div></aside>`;
+  document.body.classList.add('noscroll');
+}
+function closeOverlay() {
+  overlayToken++;
+  formHandler = null;
+  $('#overlay').innerHTML = '';
+  document.body.classList.remove('noscroll');
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'modal-form') return;
+  e.preventDefault();
+  const form = e.target, data = Object.fromEntries(new FormData(form).entries());
+  const files = {};
+  $$('input[type=file]', form).forEach(i => { files[i.name] = [...i.files]; delete data[i.name]; });
+  $$('input[type=checkbox]', form).forEach(c => { data[c.name] = c.checked; });
+  const token = overlayToken, handler = formHandler;
+  const submitBtn = $('button[type=submit]', form); if (submitBtn) submitBtn.disabled = true;
+  const result = handler ? await handler(data, files) : true;
+  if (result === false) { if (submitBtn) submitBtn.disabled = false; return; }
+  if (token === overlayToken) closeOverlay();   // the handler may have opened a new drawer: leave that alone
+  render();
+});
+
+/* Asks for a written reason before a serious step (void, remove, send back). */
+function askReason({ title, text, label = 'Reason', reasons = null, confirm = 'Confirm', danger = true, onDone }) {
+  openModal({
+    title, submit: confirm, danger,
+    body: `${text ? `<p class="muted">${text}</p>` : ''}${reasons ? field('Choose a reason', sel('reason', reasons)) : ''}${field(reasons ? 'Details (required)' : label, area('note', '', { required: true, rows: 3, ph: 'Write it plainly so anyone reading later understands.' }))}`,
+    onSubmit: d => onDone(d.reason || '', d.note.trim()),
+  });
+}
+
+function toast(msg, tone = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${tone}`; el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.classList.add('out'), 3200);
+  setTimeout(() => el.remove(), 3700);
+}
+
+/* ---------- click, change and keyboard handling ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const fn = Acts[el.dataset.act];
+  if (fn) { if (el.tagName === 'A') e.preventDefault(); fn(el.dataset, e, el); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset?.change && Changes[t.dataset.change]) Changes[t.dataset.change](t.value, t, e);
+  if (t.name === 'type' && t.closest('.typed')) {
+    const f = t.closest('form'); const v = f.querySelector('[name=type]:checked').value;
+    f.querySelectorAll('[data-for]').forEach(x => { x.hidden = x.dataset.for !== v; });
+  }
+  if (t.matches('select[data-other]')) { const o = document.getElementById(t.dataset.other); if (o) o.hidden = t.value !== '__new'; }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.matches('[data-ba]')) t.closest('.ba').style.setProperty('--p', t.value + '%');
+});
+Acts.close = () => { closeOverlay(); };
+
+/* Count-up numbers: a calm bit of life on the home screen. */
+function animateCounters(root = document) {
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $$('[data-count]', root).forEach(el => {
+    const target = num(el.dataset.count), pre = el.dataset.pre || '';
+    const paint = v => { el.textContent = pre + Math.round(v).toLocaleString('en-US'); };
+    if (still || target === 0) { paint(target); return; }
+    const t0 = performance.now(), dur = 700;
+    const step = t => { const k = Math.min(1, (t - t0) / dur); paint(target * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+
+/* Before / after photo slider (drag the handle). */
+function beforeAfter(before, after, alt = '') {
+  return `<div class="ba" style="--p:50%"><img src="${before}" alt="Before: ${esc(alt)}"><img class="after" src="${after}" alt="After: ${esc(alt)}"><span class="ba-tag l">Before</span><span class="ba-tag r">After</span><input type="range" min="0" max="100" value="50" data-ba aria-label="Slide to compare before and after"></div>`;
+}
+const photo = (src, alt = '', cls = '') => (src ? `<img class="photo ${cls}" src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="photo ph ${cls}">${ico('image', 28)}<span>Sample</span></div>`);
+
+/* A photo that opens bigger when tapped. */
+const zoomable = (src, alt = '', cls = '') => `<button type="button" class="zoom" data-act="photo.zoom" aria-label="Enlarge photo: ${esc(alt)}">${photo(src, alt, cls)}</button>`;
+Acts['photo.zoom'] = (d, e, el) => { const img = $('img', el); if (img) openDrawer(img.alt || 'Photo', `<img class="photo large" src="${img.src}" alt="${esc(img.alt)}">`); };
