@@ -1,0 +1,43 @@
+# Puts the app online on Cloudflare Pages every time code reaches the main branch.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_ACCESS_TOKEN  a Cloudflare API token with "Cloudflare Pages: Edit"
+#   CLOUDFLARE_ACCOUNT_ID        the account ID shown on the Cloudflare dashboard
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # Only the files the app needs go online; tests and database files stay in the repo.
+      - name: Collect the app files
+        run: |
+          mkdir site
+          cp -r index.html manifest.webmanifest sw.js css js icons site/
+
+      - name: Create the Pages project the first time
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_ACCESS_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create noo-farm --production-branch=main
+        continue-on-error: true   # fails harmlessly when the project already exists
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_ACCESS_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=noo-farm --branch=main --commit-dirty=true

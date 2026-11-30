@@ -12,7 +12,7 @@ It installs from a link on Android, iPhone, Windows, Mac and Linux (a Progressiv
 | Photos and documents stored privately (Supabase Storage) | Done |
 | Live updates (chat, notices, records) | Done |
 | Installable on any device, opens without signal | Done |
-| Hosting on Cloudflare Pages | Next |
+| Hosting on Cloudflare Pages | Automatic on every push to `main` (`.github/workflows/deploy.yml`) |
 | Text messages (SMS) to workers without smartphones | Notices are marked for SMS; sending needs an SMS provider |
 
 ## Run it on your computer
