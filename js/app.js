@@ -147,10 +147,11 @@ function renderLogin() {
   const back = `<button class="link back" data-act="auth.step" data-k="choose">← Back to sign in</button>`;
   let inner = '';
   if (step === 'loading') inner = `<h2>Opening your farm…</h2><p class="muted">Loading the latest records.</p>`;
-  if (step === 'choose') inner = `<h2>Sign in to your farm</h2><button class="btn google" data-act="auth.google">${ico('lock', 18)} Continue with Google <small>no password</small></button><div class="or"><span>or use your email</span></div>
+  if (step === 'choose') inner = `<h2>Sign in to your farm</h2><button class="btn google" data-act="auth.google">${ico('lock', 18)} Continue with Google <small>no password</small></button>
+    ${NOO.passwordSignIn ? `<div class="or"><span>or use your email</span></div>
     <form data-auth="signin">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${field('Password', inp('password', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Sign in</button></form>
-    <p class="links"><button class="link" data-act="auth.step" data-k="forgot">Forgot password?</button><button class="link" data-act="auth.step" data-k="signup">First time? Set a password</button></p>
-    <p class="muted small">${ico('shield', 14)} Invite only. Only people the owner added can get in.</p>`;
+    <p class="links"><button class="link" data-act="auth.step" data-k="forgot">Forgot password?</button><button class="link" data-act="auth.step" data-k="signup">First time? Set a password</button></p>` : err}
+    <p class="muted small">${ico('shield', 14)} Invite only. Use the Google account of the email the owner invited.</p>`;
   if (step === 'signup') inner = `${back}<h2>Set your password</h2><p class="muted small">Use the email the owner invited. We will send you a link to confirm it is yours.</p><form data-auth="signup">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${field('Password (8 or more characters)', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Create my sign-in</button></form>`;
   if (step === 'confirm') inner = `${back}<h2>Check your email</h2><p>We sent a link to <b>${esc(a.email)}</b>. Open it on this phone to confirm your email, then you are in.</p><p class="muted small">No email after a few minutes? Look in Spam, or go back and try again.</p>`;
   if (step === 'forgot') inner = `${back}<h2>Reset your password</h2><form data-auth="forgot">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${err}<button class="btn primary wide-btn">Send reset link</button></form>`;
