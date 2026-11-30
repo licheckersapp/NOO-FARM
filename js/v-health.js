@@ -27,7 +27,7 @@ Views.health = () => {
 
 function schedRow(s) {
   const sec = sectionById(s.sec), n = diffDays(s.next);
-  return `<li class="sched-row ${dueState(s)}"><div class="grow"><b>${esc(s.name)}</b> ${editedBadge(s)}<br><span class="muted small">${esc(sec?.name || '')} · ${esc(SCHEDULE_TYPES[s.type])} · ${esc(s.product)} · every ${s.every} days</span><br><span class="when">${esc(fmtDay(s.next))} at ${esc(s.time)} · ${n === 0 ? 'today' : n > 0 ? `in ${n} ${plural(n, 'day')}` : `${-n} ${plural(-n, 'day')} late`}</span><br><span class="muted small">Last done ${esc(fmtDay(s.last))} · reminds ${s.notify.map(id => esc(firstName(id))).join(', ') || 'nobody'}</span></div>${dueBadge(s)}<div class="row-actions">${can('add_records') ? btn('Mark done', 'health.done', { id: s.id }, 'sm primary') : ''}${can('edit_records') ? `<button class="icon-btn sm" data-act="health.edit" data-id="${s.id}" aria-label="Edit">${ico('edit', 16)}</button>` : ''}</div></li>`;
+  return `<li class="sched-row ${dueState(s)}"><div class="grow"><b>${esc(s.name)}</b> ${editedBadge(s)}<br><span class="muted small">${esc(sec?.name || '')} · ${esc(SCHEDULE_TYPES[s.type])} · ${esc(s.product)} · every ${s.every} days</span><br><span class="when">${esc(fmtDay(s.next))} at ${esc(s.time)} · ${n === 0 ? 'today' : n > 0 ? `in ${n} ${plural(n, 'day')}` : `${-n} ${plural(-n, 'day')} late`}</span><br><span class="muted small">Last done ${s.last ? esc(fmtDay(s.last)) : 'not yet'} · reminds ${s.notify.map(id => esc(firstName(id))).join(', ') || 'nobody'}</span></div>${dueBadge(s)}<div class="row-actions">${can('add_records') ? btn('Mark done', 'health.done', { id: s.id }, 'sm primary') : ''}${can('edit_records') ? `<button class="icon-btn sm" data-act="health.edit" data-id="${s.id}" aria-label="Edit">${ico('edit', 16)}</button>` : ''}</div></li>`;
 }
 
 Acts['cal.move'] = d => { const [y, m] = ui.calMonth.split('-').map(Number); const nd = new Date(y, m - 1 + (+d.k), 1); ui.calMonth = `${nd.getFullYear()}-${pad(nd.getMonth() + 1)}`; render(); };
@@ -41,22 +41,26 @@ function schedForm(s) {
 }
 const pickNotify = d => activeUsers().filter(u => d['n_' + u.id]).map(u => u.id);
 
+const schedArgs = (d, id = null) => ({ p_id: id, p_section: d.sec, p_kind: d.type, p_name: d.name, p_product: d.product, p_every_days: Math.max(1, Math.floor(num(d.every))),
+  p_next_due: d.next, p_due_time: d.time || null, p_notify: pickNotify(d) });
+
 Acts['health.add'] = () => openModal({
   title: 'New health job', body: schedForm(), wide: true,
-  onSubmit: d => { S.schedules.push({ id: uid('h'), sec: d.sec, type: d.type, name: d.name.trim(), product: d.product.trim(), every: Math.max(1, Math.floor(num(d.every))), last: '', next: d.next, time: d.time, notify: pickNotify(d), edits: [] }); log('created', 'Health job', `Added “${d.name.trim()}” starting ${fmtLong(d.next)}.`); save(); toast('Added to the calendar.'); },
+  onSubmit: async d => (await act('save_health_schedule', schedArgs(d), 'Added to the calendar.')).ok || false,
 });
 Acts['health.edit'] = d => {
   const s = S.schedules.find(x => x.id === d.id);
   openModal({
     title: 'Edit health job', body: schedForm(s) + lockNote('Changes are saved with your name.'), wide: true,
-    onSubmit: f => { applyEdit(s, { name: f.name.trim(), sec: f.sec, type: f.type, product: f.product.trim(), every: Math.max(1, Math.floor(num(f.every))), next: f.next, time: f.time, notify: pickNotify(f) }, 'Health job', `Edited “${s.name}”`, { name: 'Name', sec: 'Section', type: 'Type', product: 'Product', every: 'Every (days)', next: 'Next date', time: 'Time', notify: 'Reminders' }); save(); toast('Saved. The change is recorded.'); },
+    onSubmit: async f => (await act('save_health_schedule', schedArgs(f, s.id), 'Saved. The change is recorded.')).ok || false,
   });
 };
+/* The next date counts from the day the job was really done, so a late treatment does not shorten the next gap. */
 Acts['health.done'] = d => {
   const s = S.schedules.find(x => x.id === d.id);
   openModal({
     title: `Mark done: ${s.name}`, submit: 'Mark done',
-    body: `<p class="muted">The next date will be <b>${esc(fmtDay(addDays(today(), s.every)))}</b> (${s.every} days from today).</p>${field('Note (optional)', area('note', '', { rows: 2, ph: 'Dose, batch number, anything unusual.' }))}`,
-    onSubmit: f => { const old = s.next; s.last = today(); s.next = addDays(today(), s.every); log('done', 'Health job', `Done: ${s.name} (was due ${fmtLong(old)}).${f.note ? ' Note: ' + f.note.trim() : ''}`); notify(s.notify, `${firstName(S.meId)} marked “${s.name}” as done.`, { view: 'health' }); save(); toast('Marked done. Next date set.'); },
+    body: `${field('Date it was done', inp('on', { type: 'date', value: today(), max: today(), required: true }), `The next date will be ${s.every} days after this.`)}${field('Note (optional)', area('note', '', { rows: 2, ph: 'Dose, batch number, anything unusual.' }))}`,
+    onSubmit: async f => (await act('mark_health_done', { p_id: s.id, p_done_on: f.on, p_note: f.note }, 'Marked done. Next date set.')).ok || false,
   });
 };

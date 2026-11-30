@@ -6,15 +6,6 @@ const STATUS = { approved: ['Checked', 'ok'], pending: ['Waiting for check', 'wa
 const statusBadge = e => badge(STATUS[e.status][0], STATUS[e.status][1]);
 const allCats = type => { const base = type === 'in' ? INCOME_CATS : EXPENSE_CATS; return [...new Set([...base, ...S.ledger.filter(e => e.type === type).map(e => e.cat)])]; };
 
-function addLedger(o) {
-  const ok = can('approve_finance');
-  const entry = { id: uid('f'), type: o.type, cat: o.cat, amount: o.amount, date: o.date, desc: o.desc, by: S.meId, txId: o.txId || '', receipt: o.receipt || null, createdAt: nowIso(), status: ok ? 'approved' : 'pending', reviewNote: '', reviewedBy: ok ? S.meId : null, reviewedAt: ok ? nowIso() : null, evId: o.ev || null, payId: o.pay || null, edits: [] };
-  S.ledger.push(entry);
-  log('created', 'Money', `Added ${ugx(o.amount)} money ${o.type === 'in' ? 'in' : 'out'} for ${o.cat}${ok ? '' : ' (waiting for check)'}.`);
-  if (!ok) notify(approvers().map(u => u.id), `${firstName(S.meId)} added ${ugx(o.amount)} for ${o.cat}. It waits for your check.`, { view: 'money', open: entry.id });
-  return entry;
-}
-
 Views.money = () => {
   if (!can('see_finance')) return lockNote('You do not have permission to see money records.');
   const f = ui.fin;
@@ -60,13 +51,14 @@ function openFinance(id) {
   if (e.status === 'pending') steps.push('<li class="wait"><b>Waiting</b> for the owner to check</li>');
   if (e.status === 'approved' && e.reviewedBy) steps.push(`<li class="ok"><b>Checked</b> by ${esc(nameOf(e.reviewedBy))} · ${esc(fmtStamp(e.reviewedAt))}</li>`);
   if (e.status === 'queried') steps.push(`<li class="bad"><b>Sent back</b> by ${esc(nameOf(e.reviewedBy))}: “${esc(e.reviewNote)}”</li>`);
-  if (e.status === 'voided') steps.push(`<li class="bad"><b>Cancelled</b> by ${esc(nameOf(e.voidBy))} · reason: ${esc(e.voidReason)}</li>`);
+  if (e.status === 'voided') steps.push(`<li class="bad"><b>Cancelled</b> · reason: ${esc(e.voidReason || '')}</li>`);
   const actions = [];
   if (e.status === 'pending' && can('approve_finance') && !mine) actions.push(btn('Approve', 'fin.approve', { id }, 'primary'), btn('Send back with a comment', 'fin.query', { id }, 'ghost'));
   if (e.status === 'pending' && can('approve_finance') && mine) actions.push(lockNote('You entered this yourself. A second person should check it.'));
   if (e.status === 'queried' && (mine || can('approve_finance'))) actions.push(btn('Fix and send again', 'fin.edit', { id }, 'primary'));
-  if (e.status !== 'voided' && !e.payId && can('edit_records') && e.status !== 'queried') actions.push(btn(`${ico('edit', 14)} Edit`, 'fin.edit', { id }, 'ghost'));
-  if (e.status !== 'voided' && !e.payId && can('void_records')) actions.push(btn('Cancel this record', 'fin.void', { id }, 'ghost danger-t'));
+  const linked = e.payId || e.evId;   // records made by a sale or a payment are changed there, not here
+  if (e.status !== 'voided' && !linked && e.status !== 'queried' && ((mine && can('add_finance')) || can('approve_finance'))) actions.push(btn(`${ico('edit', 14)} Edit`, 'fin.edit', { id }, 'ghost'));
+  if (e.status !== 'voided' && !linked && can('void_records')) actions.push(btn('Cancel this record', 'fin.void', { id }, 'ghost danger-t'));
   openDrawer(`${e.type === 'in' ? 'Money in' : 'Money out'}: ${e.cat}`, `
     <p class="amount ${e.type === 'in' ? 'pos' : ''}">${e.type === 'in' ? '+' : '−'}${ugx(e.amount)}</p><p>${statusBadge(e)} ${isLate(e) ? badge('Late entry', 'info') : ''} ${editedBadge(e)}</p>
     <dl class="facts"><dt>What for</dt><dd>${esc(e.desc)}</dd><dt>Date</dt><dd>${esc(fmtLong(e.date))}${isLate(e) ? ` <small class="muted">(entered ${esc(fmtLong(isoDay(e.createdAt)))})</small>` : ''}</dd><dt>Transaction ID</dt><dd>${e.txId ? `<code>${esc(e.txId)}</code><br><small class="muted">Use this to find the line on the mobile money or bank statement.</small>` : '<span class="muted">Not added</span>'}</dd><dt>Entered by</dt><dd>${person(e.by)}</dd>${e.payId ? '<dt>Linked to</dt><dd>A worker payment (People → Payments)</dd>' : ''}${e.evId ? '<dt>Linked to</dt><dd>A livestock event</dd>' : ''}</dl>
@@ -74,14 +66,15 @@ function openFinance(id) {
     <h4 class="sub">Progress</h4><ul class="steps">${steps.join('')}</ul>${historyHtml(e)}
     <div class="drawer-actions">${actions.join('')}</div>`);
 }
-Acts['fin.approve'] = d => { const e = S.ledger.find(x => x.id === d.id); e.status = 'approved'; e.reviewedBy = S.meId; e.reviewedAt = nowIso(); log('approved', 'Money', `Approved ${ugx(e.amount)} ${e.cat}: ${e.desc}.`); notify(e.by, `Your record “${e.desc}” (${ugx(e.amount)}) was approved.`, { view: 'money', open: e.id }); save(); toast('Approved.'); closeOverlay(); render(); };
+Acts['fin.approve'] = async d => { const r = await act('review_money', { p_id: d.id, p_approve: true, p_note: '' }, 'Approved.'); if (r.ok) { closeOverlay(); render(); } };
 Acts['fin.query'] = d => {
   const e = S.ledger.find(x => x.id === d.id);
-  askReason({ title: 'Send back for a fix', text: `Tell ${esc(firstName(e.by))} what does not make sense. They will fix it and send it again.`, label: 'Your comment', confirm: 'Send back', danger: false, onDone: (_, note) => { e.status = 'queried'; e.reviewNote = note; e.reviewedBy = S.meId; e.reviewedAt = nowIso(); log('sent back', 'Money', `Sent back ${ugx(e.amount)} ${e.cat}: “${note}”`); notify(e.by, `Please fix “${e.desc}”: ${note}`, { view: 'money', open: e.id }); save(); toast('Sent back.'); } });
+  askReason({ title: 'Send back for a fix', text: `Tell ${esc(firstName(e.by))} what does not make sense. They will fix it and send it again.`, label: 'Your comment', confirm: 'Send back', danger: false,
+    onDone: async (_, note) => (await act('review_money', { p_id: e.id, p_approve: false, p_note: note }, 'Sent back.')).ok || false });
 };
 Acts['fin.void'] = d => {
-  const e = S.ledger.find(x => x.id === d.id);
-  askReason({ title: 'Cancel this money record?', text: 'It will stay on the list, crossed out, with your reason. It will no longer count in totals.', confirm: 'Cancel record', onDone: (_, note) => { e.status = 'voided'; e.voidReason = note; e.voidBy = S.meId; log('voided', 'Money', `Cancelled ${ugx(e.amount)} ${e.cat}. Reason: ${note}`); save(); toast('Record cancelled.'); } });
+  askReason({ title: 'Cancel this money record?', text: 'It will stay on the list, crossed out, with your reason. It will no longer count in totals.', confirm: 'Cancel record',
+    onDone: async (_, note) => (await act('void_money', { p_id: d.id, p_reason: note }, 'Record cancelled.')).ok || false });
 };
 
 /* ---------- add / edit ---------- */
@@ -103,9 +96,10 @@ Acts['fin.add'] = () => openModal({
   title: 'Add a money record', body: finForm(), submit: can('approve_finance') ? 'Save' : 'Send for checking',
   onSubmit: async (d, files) => {
     const v = readFin(d); if (!v.cat) { toast('Please name the new category.', 'bad'); return false; }
-    const receipt = files.receipt?.[0] ? await shrinkImage(files.receipt[0]) : null;
-    addLedger({ type: d.type, ...v, receipt }); save();
-    toast(can('approve_finance') ? 'Saved.' : 'Sent to the owner for checking.');
+    const receipt = files.receipt?.length ? await tryUpload('receipts', files.receipt.slice(0, 1)) : [];
+    if (receipt === null) return false;
+    return (await act('add_money', { p_kind: d.type, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_receipt: receipt[0] || null },
+      can('approve_finance') ? 'Saved.' : 'Sent to the owner for checking.')).ok || false;
   },
 });
 Acts['fin.edit'] = d => {
@@ -114,11 +108,12 @@ Acts['fin.edit'] = d => {
   openModal({
     title: resubmit ? 'Fix and send again' : 'Edit money record', body: (resubmit ? `<div class="notice bad">${ico('alert', 18)}<span><b>${esc(nameOf(e.reviewedBy))} asked:</b> ${esc(e.reviewNote)}</span></div>` : '') + finForm(e) + lockNote(can('approve_finance') ? 'The old values stay in the change history.' : 'After your edit, the owner will check this record again.'),
     submit: resubmit ? 'Send again' : 'Save',
-    onSubmit: f => {
+    onSubmit: async f => {
       const v = readFin(f); if (!v.cat) { toast('Please name the new category.', 'bad'); return false; }
-      const changed = applyEdit(e, v, 'Money', `Edited “${e.desc}”`, { cat: 'Category', amount: 'Amount', date: 'Date', desc: 'What for', txId: 'Transaction ID' });
-      if (resubmit || (changed && !can('approve_finance') && e.status === 'approved')) { e.status = 'pending'; e.reviewedBy = null; e.reviewedAt = null; notify(approvers().map(u => u.id), `${firstName(S.meId)} updated “${e.desc}”. It waits for your check.`, { view: 'money', open: e.id }); log('sent again', 'Money', `Sent again for checking: ${ugx(e.amount)} ${e.cat}.`); }
-      save(); toast(resubmit ? 'Sent again for checking.' : 'Saved. The change is recorded.');
+      const same = v.cat === e.cat && Math.round(v.amount) === e.amount && v.date === e.date && v.desc === e.desc && v.txId === e.txId;
+      if (same) { toast(resubmit ? 'Fix what was asked before sending it again.' : 'Nothing changed.', resubmit ? 'bad' : ''); return resubmit ? false : undefined; }
+      return (await act('edit_money', { p_id: e.id, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_receipt: null },
+        resubmit ? 'Sent again for checking.' : 'Saved. The change is recorded.')).ok || false;
     },
   });
 };

@@ -316,3 +316,10 @@ ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 }
 @media (max-width:640px){.bento{grid-template-columns:1fr}.s4,.s8{grid-column:auto}.hero{min-height:230px}.kan{grid-template-columns:repeat(3,82vw)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.giant,.glass{transform:none!important}}
+
+/* signed-in person at the bottom of the sidebar */
+.who-foot{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:8px;border-radius:12px;cursor:pointer}
+.who-foot:hover{background:rgba(255,255,255,.08)} .who-foot b{color:#F5F1E6;font-weight:600} .who-foot small{color:#b9c8bd}
+.static{margin:6px 0 0;font-weight:600}
+.link.tiny{font-size:11.5px;margin-top:4px;padding:0}
+.counter .link.tiny{display:block;text-align:left}

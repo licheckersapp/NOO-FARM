@@ -9,6 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,10 +22,13 @@
 <div id="overlay"></div>
 <div id="toasts" aria-live="polite"></div>
 
+<script src="js/vendor/supabase-2.120.0.js"></script>
 <script src="js/util.js"></script>
 <script src="js/data.js"></script>
 <script src="js/store.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/config.js"></script>
+<script src="js/db.js"></script>
 <script src="js/v-home.js"></script>
 <script src="js/v-livestock.js"></script>
 <script src="js/v-health.js"></script>

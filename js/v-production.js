@@ -10,39 +10,35 @@ Acts['prod.tab'] = d => { ui.prodTab = d.k; render(); };
 /* ---------- milk ---------- */
 function milkTab() {
   const days = lastDays(14), vals = days.map(d => milkLitres(milkOn(d)));
-  const milk = productById('p_milk');
+  const milk = milkProduct();
   const rows = S.milk.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14);
   const week = sum(lastDays(7), d => milkLitres(milkOn(d)));
   return `<div class="grid3"><div class="card stat"><small>Average per day (7 days)</small><b class="num">${avgMilk(7).toFixed(1)} L</b></div><div class="card stat"><small>Milk this week</small><b class="num">${week} L</b></div>
-  <div class="card stat"><small>Price now</small><b class="num">${ugx(milk.price)} <em>per ${esc(milk.unit)}</em></b>${can('set_prices') ? btn('Change price', 'prod.price', { id: milk.id }, 'sm ghost') : lockNote('Only people with price permission can change it.')}</div></div>
+  ${milk ? `<div class="card stat"><small>Price now</small><b class="num">${ugx(milk.price)} <em>per ${esc(milk.unit)}</em></b>${can('set_prices') ? btn('Change price', 'prod.price', { id: milk.id }, 'sm ghost') : lockNote('Only people with price permission can change it.')}</div>` : `<div class="card stat"><small>Milk price</small><b class="num">Not set</b>${can('set_prices') ? btn('Set the milk price', 'calc.product', { name: 'Milk', unit: 'litre' }, 'sm primary') : ''}</div>`}</div>
   <section class="card"><div class="tile-head"><h3>Litres per day, last 14 days</h3>${can('add_records') ? btn(`${ico('plus', 16)} Add milk record`, 'milk.add', {}, 'primary sm') : ''}</div>${barChart(vals, days.map(d => fmtDay(d).split(' ').slice(1).join(' ')), { hi: 13, fmt: v => v + ' L' })}</section>
   <div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th class="r">Morning</th><th class="r">Evening</th><th class="r">Total</th><th class="r">Cows milked</th><th class="r">Per cow</th><th>By</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(fmtDay(r.date))}</td><td class="r">${r.am} L</td><td class="r">${r.pm} L</td><td class="r"><b>${milkLitres(r)} L</b></td><td class="r">${r.cows}</td><td class="r">${(milkLitres(r) / Math.max(1, r.cows)).toFixed(1)} L</td><td>${person(r.by)}</td><td class="r">${editedBadge(r)}${can('edit_records') ? `<button class="icon-btn sm" data-act="milk.edit" data-id="${r.id}" aria-label="Edit">${ico('edit', 16)}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-  ${milk.history.length ? `<p class="muted small">Price history: ${milk.history.slice().reverse().map(h => `${ugx(h.price)} (from ${esc(fmtLong(isoDay(h.ts)))})`).join(' → ')}</p>` : ''}`;
+  ${milk?.history.length ? `<p class="muted small">Price history: ${milk.history.slice().reverse().map(h => `${ugx(h.price)} (from ${esc(fmtLong(isoDay(h.ts)))})`).join(' → ')}</p>` : ''}`;
 }
+/* The product named "Milk" drives the milk price and the calculator. */
+const milkProduct = () => S.products.find(p => p.name.toLowerCase() === 'milk') || null;
 function milkForm(r) {
   return `${field('Date', inp('date', { type: 'date', value: r?.date || today(), max: today(), required: true }))}${row2(field('Morning (litres)', inp('am', { type: 'number', min: 0, step: '0.1', value: r?.am ?? '', required: true })), field('Evening (litres)', inp('pm', { type: 'number', min: 0, step: '0.1', value: r?.pm ?? '', required: true })))}${field('Cows milked', inp('cows', { type: 'number', min: 1, value: r?.cows || 12, required: true }))}`;
 }
+const milkArgs = (d, id = null) => ({ p_id: id, p_date: d.date, p_am: num(d.am), p_pm: num(d.pm), p_cows: Math.floor(num(d.cows)) || null, p_note: d.note || '' });
 Acts['milk.add'] = () => openModal({
   title: 'Add milk record', body: milkForm(),
-  onSubmit: d => {
-    if (S.milk.some(m => m.date === d.date)) { toast('A milk record for this date already exists. Edit it instead.', 'bad'); return false; }
-    S.milk.push({ id: uid('m'), date: d.date, am: num(d.am), pm: num(d.pm), cows: Math.floor(num(d.cows)), by: S.meId, edits: [] });
-    log('created', 'Milk', `Milk ${fmtLong(d.date)}: ${num(d.am) + num(d.pm)} litres from ${Math.floor(num(d.cows))} cows.`); save(); toast('Saved.');
-  },
+  onSubmit: async d => (await act('save_milk', milkArgs(d), 'Saved.')).ok || false,
 });
 Acts['milk.edit'] = d => {
   const r = S.milk.find(x => x.id === d.id);
-  openModal({ title: 'Edit milk record', body: milkForm(r) + lockNote('The old numbers stay in the change history.'), onSubmit: f => { applyEdit(r, { am: num(f.am), pm: num(f.pm), cows: Math.floor(num(f.cows)) }, 'Milk', `Edited milk of ${fmtLong(r.date)}`, { am: 'Morning', pm: 'Evening', cows: 'Cows' }); save(); toast('Saved. The change is recorded.'); } });
+  openModal({ title: 'Edit milk record', body: milkForm(r) + lockNote('The old numbers stay in the change history.'),
+    onSubmit: async f => (await act('save_milk', milkArgs(f, r.id), 'Saved. The change is recorded.')).ok || false });
 };
 Acts['prod.price'] = d => {
   const p = productById(d.id);
-  openModal({ title: `Price of ${p.name}`, body: `${field(`New price per ${p.unit} (UGX)`, inp('price', { type: 'number', min: 1, value: p.price, required: true }))}<p class="muted small">The old price (${ugx(p.price)}) stays in the price history.</p>`, onSubmit: f => { setPrice(p, num(f.price)); } });
+  openModal({ title: `Price of ${p.name}`, body: `${field(`New price per ${p.unit} (UGX)`, inp('price', { type: 'number', min: 1, value: p.price, required: true }))}<p class="muted small">The old price (${ugx(p.price)}) stays in the price history.</p>`,
+    onSubmit: async f => (await act('save_product', { p_id: p.id, p_name: p.name, p_unit: p.unit, p_price: Math.round(num(f.price)), p_per_day: p.perDay }, 'Price updated.')).ok || false });
 };
-function setPrice(p, price) {
-  if (price === p.price) return;
-  log('changed', 'Price', `${p.name} price changed from ${ugx(p.price)} to ${ugx(price)}.`);
-  p.history.push({ ts: nowIso(), price, by: S.meId }); p.price = price; save(); toast('Price updated.');
-}
 
 /* ---------- calculator ---------- */
 function calcTab() {
@@ -51,6 +47,7 @@ function calcTab() {
     <td><input class="mini-in" type="number" min="0" step="0.1" value="${p.perDay}" data-calc="q" aria-label="${esc(p.name)} per day"></td>
     <td><input class="mini-in" type="number" min="0" step="100" value="${p.price}" data-calc="p" aria-label="${esc(p.name)} price" ${can('set_prices') ? '' : 'disabled'}></td>
     <td class="r" data-o="day"></td><td class="r" data-o="week"></td><td class="r" data-o="month"></td><td class="r" data-o="year"></td></tr>`).join('');
+  if (!S.products.length) return `${empty('No products yet', 'Add milk and anything else the farm sells, with its price, to see what the farm can earn.')}<div class="bar-actions">${can('set_prices') ? btn(`${ico('plus', 14)} Add a product`, 'calc.product', {}, 'primary') : ''}</div>`;
   return `<p class="muted">Change the numbers to see what the farm could earn. Nothing is saved until you press Save.</p>
   <div class="table-wrap"><table class="tbl calc" id="calc"><thead><tr><th>Product</th><th>Amount per day</th><th>Price (UGX)</th><th class="r">Per day</th><th class="r">Per week</th><th class="r">Per month</th><th class="r">Per year</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3"><b>Total income</b></td><td class="r" data-t="day"></td><td class="r" data-t="week"></td><td class="r" data-t="month"></td><td class="r" data-t="year"></td></tr></tfoot></table></div>
   <div class="grid3"><div class="card stat"><small>Spent in the last 30 days (checked records)</small><b class="num">${ugx(costs)}</b></div><div class="card stat"><small>Left per month after recent spending</small><b class="num" id="calc-profit">—</b></div><div class="card stat"><small>Left per year, same pace</small><b class="num" id="calc-profit-y">—</b></div></div>
@@ -70,26 +67,32 @@ function calcUpdate() {
   $('#calc-profit').textContent = ugx(tot.month - costs); $('#calc-profit-y').textContent = ugx(tot.year - (costs / 30) * 365);
 }
 document.addEventListener('input', e => { if (e.target.dataset?.calc) calcUpdate(); });
-Acts['calc.save'] = () => {
-  $$('#calc tbody tr').forEach(tr => { const p = productById(tr.dataset.p); p.perDay = num($('[data-calc=q]', tr).value); const np = num($('[data-calc=p]', tr).value); if (np > 0) setPrice(p, np); });
-  log('changed', 'Calculator', 'Saved new daily amounts for the projection.'); save(); toast('Saved.');
+Acts['calc.save'] = async () => {
+  for (const tr of $$('#calc tbody tr')) {
+    const p = productById(tr.dataset.p), perDay = num($('[data-calc=q]', tr).value), price = Math.round(num($('[data-calc=p]', tr).value));
+    if (perDay === p.perDay && (price === p.price || price <= 0)) continue;
+    const r = await act('save_product', { p_id: p.id, p_name: p.name, p_unit: p.unit, p_price: price > 0 ? price : p.price, p_per_day: perDay });
+    if (!r.ok) return;
+  }
+  toast('Saved.', 'ok'); render();
 };
-Acts['calc.product'] = () => openModal({
-  title: 'Add a product', body: `${field('Name', inp('name', { required: true, ph: 'Goat milk, Honey, Manure…' }))}${row2(field('Sold per', inp('unit', { required: true, ph: 'litre, kg, tray' })), field('Price (UGX)', inp('price', { type: 'number', min: 1, required: true })))}${field('Typical amount per day', inp('perDay', { type: 'number', min: 0, step: '0.1', value: 1 }))}`,
-  onSubmit: d => { S.products.push({ id: uid('p'), name: d.name.trim(), unit: d.unit.trim(), price: num(d.price), perDay: num(d.perDay), history: [{ ts: nowIso(), price: num(d.price), by: S.meId }], edits: [] }); log('created', 'Product', `Added product “${d.name.trim()}” at ${ugx(num(d.price))}.`); save(); toast('Product added.'); },
+Acts['calc.product'] = d => openModal({
+  title: 'Add a product', body: `${field('Name', inp('name', { required: true, value: d?.name || '', ph: 'Milk, Eggs, Honey…' }))}${row2(field('Sold per', inp('unit', { required: true, value: d?.unit || '', ph: 'litre, kg, tray' })), field('Price (UGX)', inp('price', { type: 'number', min: 1, required: true })))}${field('Typical amount per day', inp('perDay', { type: 'number', min: 0, step: '0.1', value: 1 }))}`,
+  onSubmit: async f => (await act('save_product', { p_id: null, p_name: f.name, p_unit: f.unit, p_price: Math.round(num(f.price)), p_per_day: num(f.perDay) }, 'Product added.')).ok || false,
 });
 
 /* ---------- land and crops ---------- */
 function landTab() {
   const acres = sum(S.plots, p => p.acres);
   return `<div class="bar-actions"><b>${acres} acres in total</b>${can('add_records') ? btn(`${ico('plus', 16)} Add a plot`, 'plot.add', {}, 'primary sm') : ''}</div>
-  <div class="cards">${S.plots.map(p => `<article class="card"><div class="tile-head"><h4>${esc(p.name)}</h4>${badge(esc(p.status), p.status === 'Needs slashing' ? 'warn' : 'ok')}</div><p class="big-s"><b>${p.acres}</b> acres · ${esc(p.use)}</p><p class="muted small">${p.planted ? `Planted ${esc(fmtLong(p.planted))}` : 'No planting date'}${p.harvest ? ` · harvest about ${esc(fmtLong(p.harvest))} (${esc(rel(diffDays(p.harvest)))})` : ''}</p>${editedBadge(p)}${can('edit_records') ? `<div class="card-actions">${btn(`${ico('edit', 14)} Edit`, 'plot.edit', { id: p.id }, 'sm ghost')}</div>` : ''}</article>`).join('')}</div>`;
+  ${S.plots.length ? '' : empty('No plots yet', 'Add each piece of land with its acres and what grows on it.')}<div class="cards">${S.plots.map(p => `<article class="card"><div class="tile-head"><h4>${esc(p.name)}</h4>${badge(esc(p.status), p.status === 'Needs slashing' ? 'warn' : 'ok')}</div><p class="big-s"><b>${p.acres}</b> acres · ${esc(p.use)}</p><p class="muted small">${p.planted ? `Planted ${esc(fmtLong(p.planted))}` : 'No planting date'}${p.harvest ? ` · harvest about ${esc(fmtLong(p.harvest))} (${esc(rel(diffDays(p.harvest)))})` : ''}</p>${editedBadge(p)}${can('edit_records') ? `<div class="card-actions">${btn(`${ico('edit', 14)} Edit`, 'plot.edit', { id: p.id }, 'sm ghost')}</div>` : ''}</article>`).join('')}</div>`;
 }
 function plotForm(p) {
   return `${row2(field('Plot name', inp('name', { value: p?.name || '', required: true })), field('What is on it', inp('use', { value: p?.use || '', required: true, ph: 'Maize, beans, grazing…' })))}${row2(field('Acres', inp('acres', { type: 'number', min: 0, step: '0.1', value: p?.acres ?? '', required: true })), field('Status', sel('status', ['Growing', 'Harvesting', 'Resting', 'Needs slashing', 'Needs planting'], p?.status || 'Growing')))}${row2(field('Planted on', inp('planted', { type: 'date', value: p?.planted || '' })), field('Expected harvest', inp('harvest', { type: 'date', value: p?.harvest || '' })))}`;
 }
-Acts['plot.add'] = () => openModal({ title: 'Add a plot', body: plotForm(), onSubmit: d => { S.plots.push({ id: uid('l'), name: d.name.trim(), use: d.use.trim(), acres: num(d.acres), status: d.status, planted: d.planted, harvest: d.harvest, edits: [] }); log('created', 'Land', `Added plot “${d.name.trim()}” (${num(d.acres)} acres).`); save(); toast('Plot added.'); } });
+const plotArgs = (d, id = null) => ({ p_id: id, p_name: d.name, p_use: d.use, p_acres: num(d.acres), p_planted: d.planted || null, p_harvest: d.harvest || null, p_state: d.status });
+Acts['plot.add'] = () => openModal({ title: 'Add a plot', body: plotForm(), onSubmit: async d => (await act('save_plot', plotArgs(d), 'Plot added.')).ok || false });
 Acts['plot.edit'] = d => {
   const p = S.plots.find(x => x.id === d.id);
-  openModal({ title: 'Edit plot', body: plotForm(p) + lockNote('Changes are saved with your name.'), onSubmit: f => { applyEdit(p, { name: f.name.trim(), use: f.use.trim(), acres: num(f.acres), status: f.status, planted: f.planted, harvest: f.harvest }, 'Land', `Edited plot “${p.name}”`, { name: 'Name', use: 'Use', acres: 'Acres', status: 'Status', planted: 'Planted', harvest: 'Harvest' }); save(); toast('Saved. The change is recorded.'); } });
+  openModal({ title: 'Edit plot', body: plotForm(p) + lockNote('Changes are saved with your name.'), onSubmit: async f => (await act('save_plot', plotArgs(f, p.id), 'Saved. The change is recorded.')).ok || false });
 };

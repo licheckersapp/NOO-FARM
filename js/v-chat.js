@@ -3,10 +3,6 @@
    Every message can be replied to and reacted to. Ticks on your own messages show if it was sent, delivered or seen.
    A private chat is only visible to the two people in it. Type @ to mention someone. */
 
-const CHANNELS = [
-  { id: 'general', name: 'General', about: 'Everyone on the farm' },
-  { id: 'milking', name: 'Milking team', about: 'Kato, Sarah, Grace, Peter, Moses', members: ['u_kato', 'u_sarah', 'u_grace', 'u_peter', 'u_moses', 'u_dad'] },
-];
 const REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
 const isDm = id => id.startsWith('dm:');
 /* Phones show the chat list and the open conversation as two separate screens (like WhatsApp). */
@@ -14,38 +10,34 @@ const isPhone = () => window.matchMedia('(max-width: 900px)').matches;
 const threadOpen = () => !isPhone() || ui.chat.pane === 'thread';
 const dmId = (a, b) => 'dm:' + [a, b].sort().join('+');
 
-/* The one place that answers "who is in this chat?" (used for access, ticks and @mentions). */
+/* The one place that answers "who is in this chat?" (used for ticks and @mentions). Same rule as the database's app.channel_people. */
 function chanMembers(id) {
   if (isDm(id)) return id.slice(3).split('+').filter(x => userById(x)?.status === 'active');
-  const c = CHANNELS.find(x => x.id === id);
-  return activeUsers().map(u => u.id).filter(x => !c?.members || c.members.includes(x));
+  const c = S.channels.find(x => x.id === id);
+  if (c?.kind === 'everyone') return activeUsers().map(u => u.id);
+  const ids = S.channelMembers.filter(m => m.channel_id === id).map(m => m.user_id);
+  return activeUsers().map(u => u.id).filter(x => ids.includes(x));
 }
-const canReadChannel = (id, uid_ = S.meId) => (isDm(id) ? id.slice(3).split('+').includes(uid_) : CHANNELS.some(c => c.id === id && (!c.members || c.members.includes(uid_))));
+/* The database only sends group chats this person is in; private chats are listed for every other active person. */
 function myChannels() {
   const m = me();
-  const chans = CHANNELS.filter(c => !c.members || c.members.includes(m.id)).map(c => ({ ...c, dm: false }));
+  const chans = S.channels.filter(c => c.kind !== 'dm').sort((a, b) => (a.kind === 'everyone' ? -1 : b.kind === 'everyone' ? 1 : a.name.localeCompare(b.name)))
+    .map(c => ({ id: c.id, name: c.name, about: c.about || (c.kind === 'everyone' ? 'Everyone on the farm' : ''), dm: false }));
   const dms = activeUsers().filter(u => u.id !== m.id).map(u => ({ id: dmId(m.id, u.id), name: u.name, about: 'Private', dm: true, other: u.id }));
   return [...chans, ...dms];
 }
 const chatMsgs = id => S.messages.filter(x => x.ch === id).sort((a, b) => a.ts.localeCompare(b.ts));
-const unread = id => { const last = S.reads[S.meId]?.[id] || ''; return S.messages.filter(x => x.ch === id && x.by !== S.meId && x.ts > last).length; };
+const unread = id => S.messages.filter(x => x.ch === id && x.by !== S.meId && !x.seen[S.meId]).length;
 
-/* Opening a chat marks its messages as delivered and seen by the person looking. */
+/* Opening a chat tells the database you have seen its messages (blue ticks for the sender). */
 function markRead(id) {
-  const t = nowIso(); let changed = false;
-  (S.reads[S.meId] ||= {})[id] = t;
-  S.messages.filter(x => x.ch === id && x.by !== S.meId).forEach(x => {
-    x.delivered ||= {}; x.seen ||= {};
-    if (!x.delivered[S.meId]) { x.delivered[S.meId] = t; changed = true; }
-    if (!x.seen[S.meId]) { x.seen[S.meId] = t; changed = true; }
-  });
-  if (changed) save();
+  if (!unread(id)) return;
+  S.messages.forEach(x => { if (x.ch === id && x.by !== S.meId) x.seen[S.meId] ||= nowIso(); });   // show it at once; the database confirms
+  sb.rpc('mark_seen', { p_channel: id }).then(({ error }) => { if (error) toast(plainError(error), 'bad'); });
 }
-/* Having the app open on your phone = messages reach you ("delivered"), even before you open the chat. */
+/* Having the app open means messages reached you ("delivered", two grey ticks), even before you open the chat. */
 function markDelivered() {
-  const t = nowIso(); let changed = false;
-  S.messages.filter(x => x.by !== S.meId && canReadChannel(x.ch)).forEach(x => { x.delivered ||= {}; if (!x.delivered[S.meId]) { x.delivered[S.meId] = t; changed = true; } });
-  if (changed) save();
+  sb.rpc('mark_delivered').then(({ error }) => { if (error) console.warn('mark_delivered:', error.message); });
 }
 /* sent (one grey tick) → delivered to everyone (two grey) → seen by everyone (two blue). */
 function msgStatus(m) {
@@ -113,13 +105,11 @@ Acts['chat.back'] = () => { ui.chat.pane = 'list'; ui.chat.reply = null; ui.chat
 Acts['chat.replyto'] = d => { const st = chatStore(); st.reply = d.id; st.picker = null; render(); $('#chat-input')?.focus(); };
 Acts['chat.reply.cancel'] = () => { ui.chat.reply = null; redrawChat(); };
 Acts['chat.picker'] = d => { ui.chat.picker = ui.chat.picker === d.id ? null : d.id; redrawChat(); };
-Acts['chat.react'] = d => {
-  const m = S.messages.find(x => x.id === d.id); if (!m || !canReadChannel(m.ch)) return;
-  m.reactions ||= {};
-  const had = (m.reactions[d.e] || []).includes(S.meId);
-  Object.keys(m.reactions).forEach(e => { m.reactions[e] = m.reactions[e].filter(u => u !== S.meId); if (!m.reactions[e].length) delete m.reactions[e]; });   // one reaction per person, like WhatsApp
-  if (!had) (m.reactions[d.e] ||= []).push(S.meId);
-  ui.chat.picker = null; save(); redrawChat();
+Acts['chat.react'] = async d => {
+  ui.chat.picker = null;
+  const { error } = await sb.rpc('react_to_message', { p_message: d.id, p_emoji: d.e });   // tapping your own reaction again removes it
+  if (error) { toast(plainError(error), 'bad'); return; }
+  await reload(); redrawChat();
 };
 Acts['chat.jump'] = d => { const el = document.getElementById('m-' + d.id); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); };
 Acts['chat.info'] = d => {
@@ -132,23 +122,21 @@ Acts['chat.info'] = d => {
   ${waiting.length ? `<h4 class="sub">Not delivered yet</h4><ul class="who-list">${waiting.map(x => line(x, '')).join('')}</ul><p class="muted small">They get it as soon as they open the app.</p>` : ''}`);
 };
 
+let sending = false;
 Acts['chat.send'] = async () => {
-  const box = $('#chat-input'), file = $('#chat-file')?.files?.[0]; if (!box) return;
+  const box = $('#chat-input'), file = $('#chat-file')?.files?.[0]; if (!box || sending) return;
   const text = box.value.trim(); if (!text && !file) return;
-  const st = chatStore(), ch = st.ch, img = file ? await shrinkImage(file) : null;
-  const handles = [...text.matchAll(/@(\w+)/g)].map(x => x[1].toLowerCase()), members = chanMembers(ch);
-  const mentions = handles.includes('all') ? members.filter(x => x !== S.meId) : activeUsers().filter(u => handles.includes(u.handle) && members.includes(u.id)).map(u => u.id);
-  const original = st.reply && S.messages.find(m => m.id === st.reply && m.ch === ch);
-  const msg = { id: uid('c'), ch, by: S.meId, ts: nowIso(), text, mentions, img, replyTo: original?.id || null, reactions: {}, delivered: {}, seen: {} };
-  S.messages.push(msg);
-  const label = text.slice(0, 60) || 'sent a photo';
-  if (isDm(ch)) notify(members, `${firstName(S.meId)}: ${label}`, { view: 'chat', ch });
-  else {
-    notify(mentions, `${firstName(S.meId)} mentioned you: ${label}`, { view: 'chat', ch });
-    if (original && !mentions.includes(original.by)) notify(original.by, `${firstName(S.meId)} replied to you: ${label}`, { view: 'chat', ch });
-  }
-  st.drafts[ch] = ''; st.reply = null; st.picker = null; markRead(ch); save(); render();
-  $('#chat-input')?.focus();
+  const st = chatStore(), ch = st.ch, reply = st.reply && S.messages.find(m => m.id === st.reply && m.ch === ch);
+  sending = true;
+  try {
+    const paths = file ? await tryUpload('chat', [file]) : [];
+    if (paths === null) return;
+    const { error } = await sb.rpc('send_message', { p_channel: ch, p_body: text, p_image: paths[0] || null, p_reply_to: reply?.id || null });
+    if (error) { toast(plainError(error), 'bad'); return; }
+    st.drafts[ch] = ''; st.reply = null; st.picker = null;
+    await reload(); render();
+    $('#chat-input')?.focus();
+  } finally { sending = false; }
 };
 document.addEventListener('keydown', e => {
   if (e.target.id !== 'chat-input') return;

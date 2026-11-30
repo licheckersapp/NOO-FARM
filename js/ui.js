@@ -122,7 +122,7 @@ function animateCounters(root = document) {
 function beforeAfter(before, after, alt = '') {
   return `<div class="ba" style="--p:50%"><img src="${before}" alt="Before: ${esc(alt)}"><img class="after" src="${after}" alt="After: ${esc(alt)}"><span class="ba-tag l">Before</span><span class="ba-tag r">After</span><input type="range" min="0" max="100" value="50" data-ba aria-label="Slide to compare before and after"></div>`;
 }
-const photo = (src, alt = '', cls = '') => (src ? `<img class="photo ${cls}" src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="photo ph ${cls}">${ico('image', 28)}<span>Sample</span></div>`);
+const photo = (src, alt = '', cls = '') => (src ? `<img class="photo ${cls}" src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="photo ph ${cls}">${ico('image', 28)}<span>No photo</span></div>`);
 
 /* A photo that opens bigger when tapped. */
 const zoomable = (src, alt = '', cls = '') => `<button type="button" class="zoom" data-act="photo.zoom" aria-label="Enlarge photo: ${esc(alt)}">${photo(src, alt, cls)}</button>`;

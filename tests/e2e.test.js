@@ -1,0 +1,271 @@
+/* End-to-end test of the real NOO app against the local stand-in (fake-supabase.js) with the real database rules.
+   Five people sign in in separate browsers and do a normal farm day. Every step checks what the database really saved. */
+const puppeteer = require('puppeteer-core');
+const API = 'http://localhost:8801', APP = 'http://localhost:8800/';
+const ok = [], bad = [];
+const post = (p, body) => fetch(API + p, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+const sql = (q, params) => post('/__admin/sql', { sql: q, params });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNgYGD4z8DAwMDAAAAMAAH0bE8dAAAAAElFTkSuQmCC', 'base64');
+require('fs').writeFileSync('/tmp/cow.png', PNG);
+
+async function check(name, fn) { try { await fn(); ok.push('ok   ' + name); } catch (e) { bad.push(`FAIL ${name}: ${e.message}`); } }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
+
+(async () => {
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new' });
+  const errors = [];
+  async function person(email, password) {
+    const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
+    await page.setViewport({ width: 1280, height: 860 });
+    page.on('pageerror', e => errors.push(`${email}: ${e.message}`));
+    page.on('console', m => { if (m.type() === 'error' && !/websocket|realtime|ERR_CONNECTION|ERR_TUNNEL|404|Failed to load resource|ServiceWorker/i.test(m.text())) errors.push(`${email}: ${m.text()}`); });
+    page.on('dialog', d => d.dismiss());
+    await page.goto(APP); await page.waitForSelector('form[data-auth="signin"]', { timeout: 10000 });
+    await page.type('form[data-auth="signin"] [name=email]', email); await page.type('form[data-auth="signin"] [name=password]', password);
+    await page.click('form[data-auth="signin"] button.primary');
+    await page.waitForSelector('#main', { timeout: 15000 });
+    return page;
+  }
+  const ev = (page, js) => page.evaluate(js);
+  /* Fill and submit the open form, then wait until it closes (saved) or report the message shown. */
+  async function submit(page, fields = {}, fileInputs = {}) {
+    for (const [name, file] of Object.entries(fileInputs)) { const h = await page.$(`#modal-form input[type=file][name=${name}]`); await h.uploadFile(file); }
+    await page.evaluate(f => {
+      for (const [k, v] of Object.entries(f)) {
+        const el = document.querySelector(`#modal-form [name="${k}"]`); if (!el) throw new Error('no field ' + k);
+        if (el.type === 'checkbox') el.checked = !!v; else if (el.type === 'radio') document.querySelector(`#modal-form [name="${k}"][value="${v}"]`).checked = true; else el.value = v;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      document.querySelector('#modal-form').requestSubmit();
+    }, fields);
+    for (let i = 0; i < 60; i++) { await wait(150); if (!(await page.$('#overlay .modal'))) return; }
+    const msg = await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '));
+    throw new Error('form did not close: ' + msg);
+  }
+  const act = (page, sel) => page.evaluate(s => { const el = document.querySelector(s); if (!el) throw new Error('missing ' + s); el.click(); }, sel);
+  const go = (page, view, extra = '') => page.evaluate(`${extra};go('${view}')`);
+  const noJunk = async (page, who) => { const h = await page.$eval('#main', e => e.innerHTML); const m = h.match(/.{40}(undefined|NaN|\[object Object\]|null<).{20}/); if (m) throw new Error(`${who}: ${m[0]}`); };
+
+  /* ---------- developer: first sign-in, invites the family and workers ---------- */
+  await post('/__admin/user', { email: 'dev@example.test', password: 'testpass123' });
+  const dev = await person('dev@example.test', 'testpass123');
+  await check('developer signs in and sees the real cattle count 142', async () => {
+    eq(await ev(dev, 'me().role'), 'developer', 'role'); eq(await ev(dev, "sectionTotal(sectionById('cattle'))"), 142, 'cattle');
+  });
+  const invite = async (page, email, name, role, smart = true) => {
+    await go(page, 'people', "ui.peopleTab='team'"); await act(page, '[data-act="ppl.add"]');
+    await submit(page, { email, name, role, phone: '+256700000000', smartphone: smart, wage: 250000 });
+    await page.evaluate(() => closeOverlay());
+  };
+  await check('developer invites the owner, a manager and two workers', async () => {
+    await invite(dev, 'dad@example.test', 'Dad Okecho', 'owner');
+    await invite(dev, 'kato@example.test', 'Kato Joseph', 'manager');
+    await invite(dev, 'sarah@example.test', 'Sarah Nakato', 'worker');
+    await invite(dev, 'moses@example.test', 'Moses Okello', 'worker', false);
+    eq((await sql("select count(*)::int n from invites where accepted_at is null and email like '%@example.test'")).at(0).n, 4, 'open invites');
+  });
+  for (const e of ['dad', 'kato', 'sarah', 'moses']) await post('/__admin/user', { email: `${e}@example.test`, password: 'testpass123' });
+  await check('a stranger who was not invited sees the "not on the farm" screen', async () => {
+    await post('/__admin/user', { email: 'stranger@example.test', password: 'testpass123' });
+    const ctx = await browser.createBrowserContext(), p = await ctx.newPage();
+    await p.goto(APP); await p.waitForSelector('form[data-auth="signin"]');
+    await p.type('[name=email]', 'stranger@example.test'); await p.type('[name=password]', 'testpass123'); await p.click('form[data-auth="signin"] button.primary');
+    await p.waitForFunction(() => /Not on the farm yet/.test(document.body.textContent), { timeout: 10000 });
+    await ctx.close();
+  });
+
+  const dad = await person('dad@example.test', 'testpass123');
+  const kato = await person('kato@example.test', 'testpass123');
+  const sarah = await person('sarah@example.test', 'testpass123');
+  const moses = await person('moses@example.test', 'testpass123');
+  const id = async email => (await sql('select id from profiles where email = $1', [email]))[0].id;
+  const [dadId, katoId, sarahId, mosesId] = await Promise.all(['dad', 'kato', 'sarah', 'moses'].map(e => id(`${e}@example.test`)));
+
+  /* ---------- owner sets things up ---------- */
+  await check('owner sets the milk price and a spending rule stays off', async () => {
+    await go(dad, 'production', "ui.prodTab='milk'"); await act(dad, '[data-act="calc.product"]');
+    await submit(dad, { name: 'Milk', unit: 'litre', price: 800, perDay: 30 });
+    eq((await sql("select price::int p from products where name='Milk'"))[0].p, 800, 'price');
+  });
+  await check('owner gives Kato permission to record worker payments', async () => {
+    await go(dad, 'people', "ui.peopleTab='access'"); await ev(dad, `openAccess('${katoId}')`);
+    await act(dad, `[data-act="acc.toggle"][data-k="pay_workers"]`); await wait(400);
+    eq((await sql('select allowed from user_perms where user_id=$1 and perm=$2', [katoId, 'pay_workers']))[0]?.allowed, true, 'perm saved');
+    await ev(dad, 'closeOverlay()');
+  });
+  await check('locked permission cannot be given (approve money to a manager)', async () => {
+    await ev(dad, `openAccess('${katoId}')`);
+    const disabled = await dad.$eval('[data-act="acc.toggle"][data-k="approve_finance"]', b => b.disabled || b.closest('li').textContent.includes('Locked'));
+    eq(disabled, true, 'locked shown'); await ev(dad, 'closeOverlay()');
+  });
+
+  /* ---------- manager's day ---------- */
+  await check('manager records a sale with a photo and price: count drops, money waits, sale is private', async () => {
+    await go(kato, 'livestock', "ui.section='cattle'"); await ev(kato, "Acts['liv.event']()");
+    await kato.evaluate(() => { const t = document.querySelector('[name=type]'); t.value = 'sale'; Changes['liv.type']('sale'); });
+    await submit(kato, { type: 'sale', cat: 'cattle-bulls', qty: 1, price: 1800000, tx: 'MPTEST01', buyer: 'Butcher in town', note: 'Market day' }, { photos: '/tmp/cow.png' });
+    eq(await ev(kato, "catCount(findCat('cattle-bulls').cat)"), 6, 'bulls');
+    const l = (await sql("select status, amount::int a from ledger where category='Cattle sales'"))[0]; eq(l.status, 'pending', 'money waits'); eq(l.a, 1800000, 'amount');
+    eq((await sql("select visibility v from livestock_events where type='sale'"))[0].v, 'owner', 'private');
+    eq((await sql("select jsonb_array_length(photos) n from sale_details"))[0].n, 1, 'photo saved');
+  });
+  await check('manager reports a sick cow with a photo and the disease', async () => {
+    await ev(kato, "ui.livTab='sick';go('livestock')"); await ev(kato, "Acts['liv.sick.add']()");
+    await submit(kato, { cat: 'cattle-cows', qty: 1, animal: 'Ear tag 14', problem: 'Mastitis', signs: 'Hard, hot udder', treatment: 'Antibiotic', status: 'treating' }, { photos: '/tmp/cow.png' });
+    eq(await ev(kato, "healthyCount(findCat('cattle-cows').cat)"), 37, 'healthy');
+    eq(await kato.$$eval('.card.sick img', x => x.length) >= 1, true, 'photo shown');
+  });
+  await check('manager sends the daily report with 2 births: calves go up', async () => {
+    await ev(kato, "Acts['liv.report']()");
+    await submit(kato, { date: await ev(kato, 'today()'), bm: 1, bf: 1, treatments: 'Cow 14: antibiotic', comments: 'Two calves born' });
+    eq(await ev(kato, "catCount(findCat('cattle-male-calves').cat)"), 35, 'male calves'); eq(await ev(kato, "catCount(findCat('cattle-female-calves').cat)"), 54, 'female calves');
+  });
+  await check('manager records milk; a second record for the same day is refused', async () => {
+    await go(kato, 'production', "ui.prodTab='milk'"); await ev(kato, "Acts['milk.add']()");
+    await submit(kato, { am: 16, pm: 14, cows: 12 });
+    await ev(kato, "Acts['milk.add']()");
+    let refused = false; try { await submit(kato, { am: 1, pm: 1, cows: 1 }); } catch { refused = true; }
+    eq(refused, true, 'duplicate refused'); await ev(kato, 'closeOverlay()');
+  });
+  await check('manager adds a medicine expense: waits for the owner', async () => {
+    await go(kato, 'money'); await ev(kato, "Acts['fin.add']()");
+    await submit(kato, { type: 'out', cat_out: 'Medicine', amount: 185000, desc: 'Penicillin 10 vials', txId: 'MPMED01' });
+    eq((await sql("select status from ledger where category='Medicine'"))[0].status, 'pending', 'pending');
+  });
+
+  /* ---------- the owner checks ---------- */
+  await check('owner sees the private sale price; worker does not', async () => {
+    await ev(dad, "reload().then(()=>{ui.section='cattle';ui.livTab='sold';go('livestock')})"); await wait(500);
+    const t = await dad.$eval('#main', e => e.textContent); if (!/1,800,000/.test(t)) throw new Error('owner cannot see price');
+    await ev(sarah, "reload().then(()=>{ui.section='cattle';ui.livTab='events';go('livestock')})"); await wait(500);
+    const w = await sarah.$eval('#main', e => e.textContent); if (/1,800,000|Butcher/.test(w)) throw new Error('worker sees private price');
+  });
+  await check('owner queries the medicine record with a comment; manager fixes it; owner approves', async () => {
+    const medId = (await sql("select id from ledger where category='Medicine'"))[0].id;
+    await ev(dad, `reload().then(()=>openFinance('${medId}'))`); await wait(400);
+    await act(dad, '[data-act="fin.query"]'); await submit(dad, { note: 'Please attach the receipt amount: I think it was 165,000' });
+    eq((await sql('select status from ledger where id=$1', [medId]))[0].status, 'queried', 'queried');
+    await ev(kato, `reload().then(()=>openFinance('${medId}'))`); await wait(400); await act(kato, '[data-act="fin.edit"]');
+    await submit(kato, { amount: 165000 });
+    eq((await sql('select status from ledger where id=$1', [medId]))[0].status, 'pending', 'sent again');
+    await ev(dad, `reload().then(()=>openFinance('${medId}'))`); await wait(400); await act(dad, '[data-act="fin.approve"]'); await wait(600);
+    eq((await sql('select status, amount::int a from ledger where id=$1', [medId]))[0].status, 'approved', 'approved');
+  });
+  await check('owner shares the sale with everyone; worker can now see it', async () => {
+    const evId = (await sql("select id from livestock_events where type='sale'"))[0].id;
+    await ev(dad, "reload().then(()=>{ui.livTab='sold';go('livestock')})"); await wait(400); await act(dad, `[data-act="liv.sale.share"][data-id="${evId}"]`); await wait(600);
+    await ev(sarah, "reload().then(()=>{ui.section='cattle';ui.livTab='sold';go('livestock')})"); await wait(500);
+    if (!/1,800,000/.test(await sarah.$eval('#main', e => e.textContent))) throw new Error('shared sale not visible to worker');
+  });
+
+  /* ---------- payments ---------- */
+  await check('Kato pays Sarah; the same transaction ID cannot be used twice', async () => {
+    await ev(kato, `reload().then(()=>Acts['pay.add']({worker:'${sarahId}'}))`); await wait(400);
+    await submit(kato, { amount: 250000, period: 'November salary', method: 'Mobile money', txId: 'MPPAY01' });
+    await ev(kato, `Acts['pay.add']({worker:'${mosesId}'})`);
+    let refused = false; try { await submit(kato, { amount: 220000, period: 'November salary', method: 'Mobile money', txId: 'mppay01' }); } catch { refused = true; }
+    eq(refused, true, 'duplicate tx refused'); await ev(kato, 'closeOverlay()');
+  });
+  await check('Sarah confirms she received it; the owner matches it to the statement', async () => {
+    const payId = (await sql('select id from payments where worker_id=$1', [sarahId]))[0].id;
+    await ev(sarah, `reload().then(()=>openPayment('${payId}'))`); await wait(400); await act(sarah, '[data-act="pay.confirm"]'); await wait(600);
+    await ev(dad, `reload().then(()=>openPayment('${payId}'))`); await wait(400); await act(dad, '[data-act="pay.match"]'); await wait(600);
+    eq((await sql('select status from payments where id=$1', [payId]))[0].status, 'matched', 'matched');
+  });
+  await check('Moses (no smartphone) is paid; Kato cannot confirm a payment he made himself', async () => {
+    await ev(kato, `Acts['pay.add']({worker:'${mosesId}'})`); await wait(200);
+    await submit(kato, { amount: 220000, period: 'November salary', method: 'Mobile money', txId: 'MPPAY02' });
+    const payId = (await sql('select id from payments where worker_id=$1', [mosesId]))[0].id;
+    await ev(kato, `reload().then(()=>openPayment('${payId}'))`); await wait(400);
+    eq(await kato.$('[data-act="pay.proxy"]'), null, 'no proxy button for the payer');
+    await ev(kato, 'closeOverlay()');
+  });
+
+  /* ---------- jobs with photo proof ---------- */
+  await check('owner gives Moses a weekly job; Kato sends proof for him; Kato cannot confirm; owner confirms; next week appears', async () => {
+    await go(dad, 'tasks'); await ev(dad, "Acts['task.add']()");
+    await submit(dad, { title: 'Slash the north pasture', assignee: mosesId, due: await ev(dad, 'today()'), priority: 'high', repeat: 'weekly', requireProof: true });
+    const taskId = (await sql("select id from tasks where title='Slash the north pasture'"))[0].id;
+    await ev(kato, `reload().then(()=>openTask('${taskId}'))`); await wait(400); await act(kato, '[data-act="task.proof"]');
+    await submit(kato, {}, { before: '/tmp/cow.png', after: '/tmp/cow.png' });
+    eq((await sql('select count(*)::int n from task_proofs where on_behalf_of=$1', [mosesId]))[0].n, 2, 'proof on behalf');
+    await ev(kato, `reload().then(()=>openTask('${taskId}'))`); await wait(400);
+    eq(await kato.$('[data-act="task.verify"]'), null, 'sender cannot confirm');
+    await ev(kato, 'closeOverlay()');
+    await ev(dad, `reload().then(()=>openTask('${taskId}'))`); await wait(400);
+    if (!(await dad.$('.ba'))) throw new Error('no before/after slider');
+    await act(dad, '[data-act="task.verify"]'); await wait(700);
+    eq((await sql('select count(*)::int n from tasks where repeat_of=$1', [taskId]))[0].n, 1, 'repeat created');
+  });
+
+  /* ---------- chat ---------- */
+  await check('chat: mention, private message, reply, reaction, blue ticks', async () => {
+    await ev(sarah, "reload().then(()=>{ui.chat.ch='general';ui.chat.pane='thread';go('chat')})"); await wait(400);
+    await sarah.evaluate(() => { document.querySelector('#chat-input').value = 'Morning. @dad the calves look strong.'; }); await act(sarah, '[data-act="chat.send"]'); await wait(700);
+    eq((await sql("select count(*)::int n from notifications where to_user=$1 and text like '%mentioned you%'", [dadId]))[0].n, 1, 'mention notice');
+    const dm = 'dm:' + [dadId, katoId].sort().join('+');
+    await ev(dad, `reload().then(()=>{ui.chat.ch='${dm}';ui.chat.pane='thread';go('chat')})`); await wait(400);
+    await dad.evaluate(() => { document.querySelector('#chat-input').value = 'Kato, how many litres today?'; }); await act(dad, '[data-act="chat.send"]'); await wait(700);
+    eq((await sql("select count(*)::int n from messages where channel_id=$1", [dm]))[0].n, 1, 'dm saved');
+    const seenNone = (await sql("select count(*)::int n from message_receipts r join messages m on m.id=r.message_id where m.channel_id=$1 and r.seen_at is not null", [dm]))[0].n;
+    eq(seenNone, 0, 'not seen yet');
+    await ev(kato, `reload().then(()=>{ui.chat.ch='${dm}';ui.chat.pane='thread';go('chat')})`); await wait(900);
+    eq((await sql("select count(*)::int n from message_receipts r join messages m on m.id=r.message_id where m.channel_id=$1 and r.seen_at is not null", [dm]))[0].n, 1, 'seen after opening');
+    const msgId = (await sql("select id from messages where channel_id=$1", [dm]))[0].id;
+    await ev(kato, `Acts['chat.replyto']({id:'${msgId}'})`); await kato.evaluate(() => { document.querySelector('#chat-input').value = '30 litres.'; }); await act(kato, '[data-act="chat.send"]'); await wait(700);
+    eq((await sql("select count(*)::int n from messages where reply_to=$1", [msgId]))[0].n, 1, 'reply');
+    await ev(kato, `Acts['chat.react']({id:'${msgId}', e:'👍'})`); await wait(600);
+    eq((await sql("select emoji from message_reactions where message_id=$1", [msgId]))[0].emoji, '👍', 'reaction');
+    await ev(dad, `reload().then(()=>{ui.chat.ch='${dm}';ui.chat.pane='thread';go('chat')})`); await wait(500);
+    if (!(await dad.$(`#m-${msgId} .ticks-btn.seen`))) throw new Error('no blue ticks for the owner');
+    await ev(sarah, `reload().then(()=>{ui.chat.ch='general';go('chat')})`); await wait(300);
+    eq(await ev(sarah, `S.messages.some(m => m.ch === '${dm}')`), false, 'worker cannot read the private chat');
+  });
+
+  /* ---------- equipment and documents ---------- */
+  await check('equipment: add, give out, stock count reports what is missing', async () => {
+    await go(kato, 'equipment'); await ev(kato, "Acts['inv.add']()");
+    await submit(kato, { name: 'Pangas', cat: 'Tools', location: 'Tool store', expected: 18, unit: 'pcs' });
+    const itemId = (await sql("select id from inventory_items where name='Pangas'"))[0].id;
+    await ev(kato, `reload().then(()=>Acts['inv.issue']({id:'${itemId}'}))`); await wait(300); await submit(kato, { user: mosesId, qty: 2, note: 'Slashing' });
+    await ev(kato, "Acts['inv.check']()"); await wait(200); await submit(kato, { [`c_${itemId}`]: 16 });
+    eq((await sql("select count(*)::int n from notifications where to_user=$1 and text like '%missing%'", [dadId]))[0].n, 1, 'missing reported');
+  });
+  await check('private document hidden from workers', async () => {
+    await go(dad, 'library'); await ev(dad, "Acts['doc.add']()");
+    await submit(dad, { title: 'Land title', cat: 'Credentials', note: '' }, { file: '/tmp/cow.png' });
+    await ev(sarah, "reload().then(()=>go('library'))"); await wait(400);
+    eq(await ev(sarah, 'S.docs.length'), 0, 'worker sees no private docs');
+  });
+
+  /* ---------- removing someone needs a reason; they lose access ---------- */
+  await check('owner removes Moses with a reason; Moses is locked out', async () => {
+    await ev(dad, `reload().then(()=>openPerson('${mosesId}'))`); await wait(400); await act(dad, '[data-act="ppl.remove"]');
+    await submit(dad, { reason: 'Contract ended', note: 'Seasonal work finished.' });
+    await moses.reload(); await moses.waitForFunction(() => /Access removed/.test(document.body.textContent), { timeout: 10000 });
+  });
+
+  /* ---------- every screen renders for every role with real data ---------- */
+  await check('every screen renders cleanly for owner, developer, manager and worker', async () => {
+    for (const [who, p] of [['dad', dad], ['dev', dev], ['kato', kato], ['sarah', sarah]]) {
+      await ev(p, 'reload()');
+      for (const v of ['home', 'livestock', 'health', 'production', 'money', 'people', 'tasks', 'equipment', 'library', 'chat', 'audit']) {
+        if (!(await ev(p, `allowed('${v}')`))) continue;
+        for (const tab of v === 'livestock' ? ['healthy', 'sick', 'sold', 'events', 'reports'] : v === 'production' ? ['milk', 'calc', 'land'] : v === 'people' ? ['team', 'pay', 'access'] : [null]) {
+          await ev(p, `${tab ? (v === 'livestock' ? `ui.livTab='${tab}';` : v === 'production' ? `ui.prodTab='${tab}';` : `ui.peopleTab='${tab}';`) : ''}go('${v}')`);
+          await noJunk(p, `${who} ${v} ${tab || ''}`);
+        }
+      }
+    }
+  });
+  await check('audit trail has the day, and the owner can read it', async () => {
+    const n = (await sql('select count(*)::int n from audit_log'))[0].n; if (n < 20) throw new Error('only ' + n);
+    await go(dad, 'audit'); const rows = await dad.$$eval('#main tr', x => x.length); if (rows < 10) throw new Error('audit rows ' + rows);
+  });
+
+  await dad.screenshot({ path: require('path').join(require('os').tmpdir(), 'e2e-owner.png') });
+  console.log(ok.join('\n')); console.log(bad.length ? bad.join('\n') : '\nAll steps passed.');
+  console.log(errors.length ? 'PAGE ERRORS:\n' + [...new Set(errors)].join('\n') : 'No page errors.');
+  await browser.close(); process.exit(bad.length || errors.length ? 1 : 0);
+})();

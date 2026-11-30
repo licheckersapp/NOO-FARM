@@ -1,5 +1,5 @@
 'use strict';
-/* App shell: sign-in, navigation, search, notifications and the "view as" demo switch. */
+/* App shell: sign-in, navigation, search and notifications. */
 
 const NAV = [
   ['home', 'Home', 'home'], ['livestock', 'Livestock', 'paw'], ['health', 'Health calendar', 'calendar'], ['production', 'Production', 'drop'],
@@ -28,15 +28,17 @@ function go(view, patch) {
 Acts.nav = d => go(d.view);
 
 function openTarget(t) {
-  if (!t) return;
+  if (!t || !t.view) return;
   if (t.ch) { ui.chat.ch = t.ch; ui.chat.pane = 'thread'; ui.chat.reply = null; ui.chat.picker = null; }
   if (t.sec) ui.section = t.sec;
-  if (t.tab) ui.livTab = t.tab;
+  if (t.tab && t.view === 'livestock') ui.livTab = t.tab;
+  if (t.tab && t.view === 'people') ui.peopleTab = t.tab;
   go(t.view);
   if (!t.open) return;
   if (t.view === 'money') openFinance(t.open);
   else if (t.view === 'tasks') openTask(t.open);
-  else if (t.view === 'people') (String(t.open).startsWith('pay_') ? openPayment(t.open) : openPerson(t.open));
+  else if (t.view === 'equipment') openItem(t.open);
+  else if (t.view === 'people') (t.tab === 'pay' ? openPayment(t.open) : openPerson(t.open));
 }
 
 /* ---------- shell ---------- */
@@ -44,13 +46,12 @@ function buildShell() {
   const m = me();
   $('#app').innerHTML = `<div class="shell">
   <aside class="side"><div class="brand"><span class="wm">N<span class="o">O</span><span class="o o2">O</span></span><small>Farm</small></div><nav id="nav" aria-label="Main"></nav>
-    <div class="side-foot"><label class="viewas"><small>Demo: view the app as</small><select id="viewas" data-change="app.viewas" aria-label="View the app as">${activeUsers().map(u => `<option value="${u.id}" ${u.id === m.id ? 'selected' : ''}>${esc(u.name)} · ${esc(ROLES[u.role].label)}</option>`).join('')}</select></label></div></aside>
+    <div class="side-foot"><button class="who-foot" data-act="app.me">${avatar(m.id, 30)}<span><b>${esc(m.name)}</b><br><small class="muted">${esc(ROLES[m.role].label)}</small></span></button></div></aside>
   <div class="main-wrap"><header class="topbar"><button class="icon-btn menu" data-act="app.more" aria-label="Menu">${ico('menu')}</button>
     <div class="search"><span class="s-ico">${ico('search', 18)}</span><input id="search-input" type="search" placeholder="Search animals, money, people, jobs…  ( / )" autocomplete="off" aria-label="Search everything"><div id="search-pop" class="search-pop" hidden></div></div>
     <button class="icon-btn s-toggle" data-act="search.open" aria-label="Search">${ico('search')}</button>
     <button class="icon-btn bell" data-act="app.bell" aria-label="Notifications">${ico('bell')}<b class="pip" id="bell-pip" hidden></b></button>
     <button class="me-chip" data-act="app.me" aria-label="Account">${avatar(m.id, 34)}</button></header>
-  <div class="banner" id="banner"><span>${ico('eye', 16)} <b>Prototype.</b> Sample data. Changes stay in this browser only.</span><span><button class="link" data-act="app.reset">Reset demo</button><button class="icon-btn sm" data-act="app.banner" aria-label="Hide">${ico('x', 14)}</button></span></div>
   <main id="main" tabindex="-1"></main></div><nav class="bottom-tabs" id="tabs" aria-label="Quick"></nav></div>`;
 }
 function updateChrome() {
@@ -58,7 +59,6 @@ function updateChrome() {
   $('#tabs').innerHTML = TABS.filter(allowed).map(id => { const n = NAV.find(x => x[0] === id); const c = navBadge(id); return `<button class="${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}">${ico(n[2], 22)}<span>${esc(n[1].split(' ')[0])}</span>${c ? `<b class="pip">${c}</b>` : ''}</button>`; }).join('') + `<button class="${TABS.includes(ui.view) ? '' : 'on'}" data-act="app.more">${ico('more', 22)}<span>More</span></button>`;
   const unreadN = S.notes.filter(n => n.to === S.meId && !n.read).length;
   const pip = $('#bell-pip'); pip.hidden = !unreadN; pip.textContent = unreadN;
-  $('#banner').hidden = ui.hideBanner;
 }
 function render() {
   if (!ui.authed) { renderLogin(); return; }
@@ -72,20 +72,22 @@ function render() {
   if (ui.view === 'chat') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
 }
 
-Changes['app.viewas'] = id => { S.meId = id; markDelivered(); save(); buildShell(); toast(`Now viewing as ${nameOf(id)}`); render(); };
-Acts['app.more'] = () => openDrawer('Menu', `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}</ul><label class="viewas mobile"><small>Demo: view the app as</small><select data-change="app.viewas">${activeUsers().map(u => `<option value="${u.id}" ${u.id === S.meId ? 'selected' : ''}>${esc(u.name)} · ${esc(ROLES[u.role].label)}</option>`).join('')}</select></label>`);
-Acts['app.banner'] = () => { ui.hideBanner = true; $('#banner').hidden = true; };
-Acts['app.reset'] = () => { resetDemo(); ui.authed = false; ui.auth = { step: 'choose' }; closeOverlay(); render(); toast('Demo reset to the starting sample data.'); };
-Acts['app.signout'] = () => { closeOverlay(); ui.authed = false; ui.auth = { step: 'choose' }; render(); };
-Acts['app.me'] = () => { const m = me(); openDrawer(m.name, `<p>${badge(ROLES[m.role].label, isTop(m.role) ? 'acc' : 'mute')}</p><p class="muted">${esc(ROLES[m.role].blurb)}</p><dl class="facts"><dt>Email</dt><dd>${esc(m.email)}</dd><dt>Phone</dt><dd>${esc(m.phone)}</dd></dl><div class="drawer-actions">${btn(`${ico('logout', 16)} Sign out`, 'app.signout', {}, 'ghost')}${btn('Reset demo data', 'app.reset', {}, 'ghost')}</div>`); };
+Acts['app.more'] = () => openDrawer('Menu', `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}</ul>`);
+Acts['app.signout'] = async () => { closeOverlay(); await sb.auth.signOut(); };
+Acts['app.me'] = () => {
+  const m = me();
+  openDrawer(m.name, `<p>${badge(ROLES[m.role].label, isTop(m.role) ? 'acc' : 'mute')}</p><p class="muted">${esc(ROLES[m.role].blurb)}</p><dl class="facts"><dt>Email</dt><dd>${esc(m.email)}</dd><dt>Phone</dt><dd>${esc(m.phone || '—')}</dd></dl>
+  <div class="drawer-actions">${btn(`${ico('edit', 16)} My details`, 'ppl.edit', { id: m.id }, 'ghost')}${btn(`${ico('logout', 16)} Sign out`, 'app.signout', {}, 'ghost')}</div>`);
+};
 
 /* ---------- notifications ---------- */
 Acts['app.bell'] = () => {
-  const mine = S.notes.filter(n => n.to === S.meId).slice(0, 30);
-  const sms = can('assign_tasks') || can('pay_workers') ? S.notes.filter(n => n.sms && n.from === S.meId).slice(0, 5) : [];
-  openDrawer('Notifications', `${mine.length ? `<ul class="notes">${mine.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-act="note.go" data-id="${n.id}"><span>${esc(n.text)}</span><small class="muted">${esc(fmtStamp(n.ts))}</small></button></li>`).join('')}</ul>` : empty('No notifications', '')}
-  ${sms.length ? `<h4 class="sub">${ico('phone', 14)} Sent by SMS to people without smartphones (demo)</h4><ul class="notes sms">${sms.map(n => `<li><span>To ${esc(nameOf(n.to))}: ${esc(n.text)}</span></li>`).join('')}</ul>` : ''}`);
-  S.notes.forEach(n => { if (n.to === S.meId) n.read = true; }); save(); updateChrome();
+  const mine = S.notes.filter(n => n.to === S.meId).slice(0, 40);
+  openDrawer('Notifications', mine.length ? `<ul class="notes">${mine.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-act="note.go" data-id="${n.id}"><span>${esc(n.text)}</span><small class="muted">${esc(fmtStamp(n.ts))}</small></button></li>`).join('')}</ul>` : empty('No notifications', 'New jobs, payments and checks show up here.'));
+  if (mine.some(n => !n.read)) {
+    mine.forEach(n => { n.read = true; }); updateChrome();
+    sb.rpc('mark_notifications_read', { p_ids: null }).then(({ error }) => { if (error) console.warn(error.message); });
+  }
 };
 Acts['note.go'] = d => { const n = S.notes.find(x => x.id === d.id); closeOverlay(); openTarget(n?.go); };
 
@@ -136,55 +138,71 @@ Acts['search.open'] = () => { const i = $('#search-input'); if (!i) return; $('.
 Acts['search.go'] = d => { const h = searchHits[+d.i]; if (!h) return; const i = $('#search-input'); if (i) { i.value = ''; i.blur(); } $('#search-pop').hidden = true; $('.topbar')?.classList.remove('searching'); h.run(); };
 document.addEventListener('focusout', e => { if (e.target.id === 'search-input') setTimeout(() => $('.topbar')?.classList.remove('searching'), 250); });
 
-/* ---------- sign-in (demo of: Google, email, verification, reset) ---------- */
-function signIn(id, how) {
-  S.meId = id; ui.authed = true; ui.view = 'home'; ui.auth = { step: 'choose' }; markDelivered();
-  log('signed in', 'Account', `${nameOf(id)} signed in${how ? ' with ' + how : ''}.`); save();
-  $('#app').innerHTML = ''; render(); toast(`Welcome, ${firstName(id)}.`);
-}
-const DEMO_CODE = '123456';
+/* ---------- sign-in: Google, or email and password with a confirmed email. Invite only. ---------- */
+const appUrl = () => location.origin + location.pathname;
 function renderLogin() {
   const a = ui.auth, step = a.step, err = a.error ? `<p class="form-error" role="alert">${esc(a.error)}</p>` : '';
   const back = `<button class="link back" data-act="auth.step" data-k="choose">← Back to sign in</button>`;
   let inner = '';
-  if (step === 'choose') inner = `<h2>Sign in to your farm</h2><button class="btn google" data-act="auth.step" data-k="google">${ico('lock', 18)} Continue with Google <small>no password</small></button><div class="or"><span>or use your email</span></div>
-    <form data-auth="signin">${field('Email', inp('email', { type: 'email', required: true, ph: 'kato@noo.farm' }))}${field('Password', inp('password', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Sign in</button></form>
-    <p class="links"><button class="link" data-act="auth.step" data-k="forgot">Forgot password?</button><button class="link" data-act="auth.step" data-k="signup">Create account</button></p>
+  if (step === 'loading') inner = `<h2>Opening your farm…</h2><p class="muted">Loading the latest records.</p>`;
+  if (step === 'choose') inner = `<h2>Sign in to your farm</h2><button class="btn google" data-act="auth.google">${ico('lock', 18)} Continue with Google <small>no password</small></button><div class="or"><span>or use your email</span></div>
+    <form data-auth="signin">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${field('Password', inp('password', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Sign in</button></form>
+    <p class="links"><button class="link" data-act="auth.step" data-k="forgot">Forgot password?</button><button class="link" data-act="auth.step" data-k="signup">First time? Set a password</button></p>
     <p class="muted small">${ico('shield', 14)} Invite only. Only people the owner added can get in.</p>`;
-  if (step === 'google') inner = `${back}<h2>Choose a Google account</h2><p class="muted small">In the real app Google signs you in, and the app never sees a password.</p><ul class="acct">${S.users.filter(u => u.status === 'active').map(u => `<li><button data-act="auth.google" data-id="${u.id}">${avatar(u.id, 36)}<span><b>${esc(u.name)}</b><br><small class="muted">${esc(u.email)}</small></span></button></li>`).join('')}</ul>`;
-  if (step === 'signup') inner = `${back}<h2>Create your account</h2><p class="muted small">You can only join if the owner invited your email.</p><form data-auth="signup">${field('Full name', inp('name', { required: true }))}${field('Email', inp('email', { type: 'email', required: true, ph: 'sarah@noo.farm' }))}${field('Password (8 or more characters)', inp('password', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Create account</button></form>`;
-  if (step === 'verify') inner = `${back}<h2>Check your email</h2><p>We sent a 6-digit code to <b>${esc(a.email)}</b>. Type it to confirm that this email is yours.</p><form data-auth="verify">${field('6-digit code', inp('code', { required: true, ph: '123456', inputmode: 'numeric' }), `Demo: the code is ${DEMO_CODE}.`)}${err}<button class="btn primary wide-btn">Confirm email</button></form>`;
-  if (step === 'forgot') inner = `${back}<h2>Reset your password</h2><form data-auth="forgot">${field('Email', inp('email', { type: 'email', required: true }))}${err}<button class="btn primary wide-btn">Send reset link</button></form>`;
-  if (step === 'sent') inner = `${back}<h2>Check your email</h2><p>If <b>${esc(a.email)}</b> is on the farm, a reset link is on its way. For safety, we say this either way.</p><button class="btn primary wide-btn" data-act="auth.step" data-k="reset">Demo: open the link in the email</button>`;
-  if (step === 'reset') inner = `${back}<h2>Choose a new password</h2><form data-auth="reset">${field('New password', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Save password</button></form>`;
-  const demo = ['u_dad', 'u_dev', 'u_kato', 'u_sarah', 'u_moses'].map(id => `<button class="chip" data-act="auth.google" data-id="${id}">${esc(firstName(id))} <small>${esc(ROLES[userById(id).role].label)}</small></button>`).join('');
-  $('#app').innerHTML = `<div class="login"><div class="login-art" aria-hidden="true"><div class="giant">NOO</div><div class="glass g1"><b>${totalAnimals()}</b><small>animals</small></div><div class="glass g2"><b>${milkLitres(milkOn(today())) || avgMilk(3).toFixed(0)} L</b><small>milk today</small></div><div class="glass g3"><b>Confirmed</b><small>north pasture slashed</small></div></div>
-  <main class="login-card"><div class="brand big"><span class="wm">N<span class="o">O</span><span class="o o2">O</span></span><small>Farm</small></div>${inner}${step === 'choose' ? `<div class="demo"><small>Prototype shortcut: try as</small><div class="chips">${demo}</div></div>` : ''}</main></div>`;
+  if (step === 'signup') inner = `${back}<h2>Set your password</h2><p class="muted small">Use the email the owner invited. We will send you a link to confirm it is yours.</p><form data-auth="signup">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${field('Password (8 or more characters)', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Create my sign-in</button></form>`;
+  if (step === 'confirm') inner = `${back}<h2>Check your email</h2><p>We sent a link to <b>${esc(a.email)}</b>. Open it on this phone to confirm your email, then you are in.</p><p class="muted small">No email after a few minutes? Look in Spam, or go back and try again.</p>`;
+  if (step === 'forgot') inner = `${back}<h2>Reset your password</h2><form data-auth="forgot">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${err}<button class="btn primary wide-btn">Send reset link</button></form>`;
+  if (step === 'sent') inner = `${back}<h2>Check your email</h2><p>If <b>${esc(a.email)}</b> belongs to the farm, a reset link is on its way. Open it on this phone.</p>`;
+  if (step === 'reset') inner = `<h2>Choose a new password</h2><form data-auth="reset">${field('New password', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Save password</button></form>`;
+  if (step === 'uninvited') inner = `<h2>Not on the farm yet</h2><p><b>${esc(a.email)}</b> was not invited. Ask the farm owner to add this exact email, then sign in again.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
+  if (step === 'removed') inner = `<h2>Access removed</h2><p>This account was removed from the farm. If you think this is a mistake, please speak to the owner.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
+  if (step === 'error') inner = `<h2>Could not open the farm</h2><p>${esc(a.error || '')}</p><button class="btn primary wide-btn" data-act="auth.retry">Try again</button>`;
+  $('#app').innerHTML = `<div class="login"><div class="login-art" aria-hidden="true"><div class="giant">NOO</div><div class="glass g1"><b>Livestock</b><small>counted from records</small></div><div class="glass g2"><b>Milk</b><small>litres and money</small></div><div class="glass g3"><b>Proof</b><small>photo-checked work</small></div></div>
+  <main class="login-card"><div class="brand big"><span class="wm">N<span class="o">O</span><span class="o o2">O</span></span><small>Farm</small></div>${inner}</main></div>`;
 }
 Acts['auth.step'] = d => { ui.auth = { step: d.k, email: ui.auth.email }; renderLogin(); };
-Acts['auth.google'] = d => signIn(d.id, 'Google');
-document.addEventListener('submit', e => {
+Acts['auth.retry'] = () => boot();
+Acts['auth.google'] = async () => {
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: appUrl() } });
+  if (error) { ui.auth = { step: 'choose', error: plainError(error) }; renderLogin(); }
+};
+const AUTH_ERRORS = [
+  [/Invalid login credentials/i, 'Email or password is not right. If you always use Google, tap “Continue with Google”.'],
+  [/Email not confirmed/i, 'Please open the link we emailed you to confirm your email first.'],
+  [/already registered|already been registered/i, 'This email already has a password. Sign in, or use “Forgot password?”.'],
+  [/rate limit|too many/i, 'Too many tries. Please wait a few minutes and try again.'],
+];
+const authMessage = err => (AUTH_ERRORS.find(([re]) => re.test(err?.message || '')) || [null, plainError(err)])[1];
+document.addEventListener('submit', async e => {
   const kind = e.target.dataset?.auth; if (!kind) return;
   e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target).entries()), a = ui.auth, fail = msg => { ui.auth = { ...a, error: msg }; renderLogin(); };
-  const user = f.email ? S.users.find(u => u.email.toLowerCase() === f.email.trim().toLowerCase()) : null;
+  const f = Object.fromEntries(new FormData(e.target).entries()), email = (f.email || '').trim().toLowerCase();
+  const fail = msg => { ui.auth = { ...ui.auth, email: email || ui.auth.email, error: msg }; renderLogin(); };
+  const button = $('button.primary', e.target); if (button) button.disabled = true;
   if (kind === 'signin') {
-    if (!user) return fail('This email was not invited by the farm owner.');
-    if (user.status === 'removed') return fail('This account has been removed. Please ask the owner.');
-    return signIn(user.id, 'email');
+    const { error } = await sb.auth.signInWithPassword({ email, password: f.password });
+    if (error) return fail(authMessage(error));
   }
   if (kind === 'signup') {
-    if (!user) return fail('This email was not invited. Please ask the owner to add you first.');
-    if (user.status === 'removed') return fail('This account has been removed.');
-    if (f.password.length < 8) return fail('Please use 8 or more characters for the password.');
-    ui.auth = { step: 'verify', email: user.email, userId: user.id }; return renderLogin();
+    if (f.password.length < 8) return fail('Please use 8 or more characters.');
+    if (f.password !== f.again) return fail('The two passwords are not the same.');
+    const { error } = await sb.auth.signUp({ email, password: f.password, options: { emailRedirectTo: appUrl() } });
+    if (error) return fail(authMessage(error));
+    ui.auth = { step: 'confirm', email }; renderLogin();
   }
-  if (kind === 'verify') { if (f.code.trim() !== DEMO_CODE) return fail('That code is not right. Try again.'); return signIn(a.userId, 'a confirmed email'); }
-  if (kind === 'forgot') { ui.auth = { step: 'sent', email: f.email.trim() }; return renderLogin(); }
+  if (kind === 'forgot') {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+    if (error) return fail(authMessage(error));
+    ui.auth = { step: 'sent', email }; renderLogin();
+  }
   if (kind === 'reset') {
     if (f.password.length < 8) return fail('Please use 8 or more characters.');
     if (f.password !== f.again) return fail('The two passwords are not the same.');
-    ui.auth = { step: 'choose' }; renderLogin(); toast('Password changed. Please sign in.', 'ok');
+    const { error } = await sb.auth.updateUser({ password: f.password });
+    if (error) return fail(authMessage(error));
+    toast('Password saved.', 'ok');
+    const { data } = await sb.auth.getSession();
+    if (data.session) enter(data.session); else { ui.auth = { step: 'choose' }; renderLogin(); }
   }
 });
 document.addEventListener('pointermove', e => {
@@ -193,8 +211,41 @@ document.addEventListener('pointermove', e => {
 });
 
 /* ---------- start ---------- */
-S = loadState();
-render();
+/* Open the farm for a signed-in account: load what this person may see, then keep it live. */
+let entering = null;
+async function enter(session) {
+  if (entering) return entering;
+  entering = (async () => {
+    ui.auth = { step: 'loading' }; renderLogin();
+    try {
+      S = await loadAll(session.user.id); PERMS = S.permList;
+    } catch (err) {
+      ui.auth = { step: 'error', error: plainError(err) }; renderLogin(); return;
+    }
+    const m = me();
+    if (!m || m.status !== 'active') { ui.auth = { step: m ? 'removed' : 'uninvited', email: session.user.email }; S = null; renderLogin(); return; }
+    ui.authed = true; ui.view = 'home'; ui.auth = { step: 'choose' };
+    $('#app').innerHTML = ''; render();
+    markDelivered(); startLive();
+  })().finally(() => { entering = null; });
+  return entering;
+}
+function leave() {
+  stopLive(); S = null; ui.authed = false; ui.auth = { step: 'choose' }; closeOverlay(); $('#app').innerHTML = ''; renderLogin();
+}
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  if (ui.auth.step === 'reset') return;
+  if (data.session) await enter(data.session); else { ui.auth = { step: 'choose' }; renderLogin(); }
+}
+/* Supabase advises not to call it again inside this callback, so the work runs just after it. */
+sb.auth.onAuthStateChange((event, session) => setTimeout(() => {
+  if (event === 'PASSWORD_RECOVERY') { ui.authed = false; ui.auth = { step: 'reset' }; renderLogin(); return; }
+  if (event === 'SIGNED_IN' && session && !ui.authed && ui.auth.step !== 'reset') enter(session);
+  if (event === 'SIGNED_OUT') leave();
+}, 0));
+boot();
+window.addEventListener('focus', () => { if (ui.authed) { markDelivered(); reloadSoon(); } });
 
 /* Install as an app + work offline. Only possible when served over https (or localhost), not from a file. */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

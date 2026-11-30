@@ -101,35 +101,6 @@ async function shrinkImage(file, max = 1280) {
   });
 }
 
-/* Little drawn sample photos so the prototype looks alive before real photos exist. */
-function samplePhoto(kind, seed = 1) {
-  let s = seed * 9301 + 49297;
-  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  const sky = { tall: ['#bcd9c4', '#eaf1d8'], short: ['#bfdbe9', '#f1efd9'], kraal: ['#e8d9bd', '#f6eedc'], meds: ['#ece6d6', '#f8f4ea'], animal: ['#d6e6d0', '#f3efd9'] }[kind] || ['#dfe8dd', '#f5f1e6'];
-  let body = '';
-  if (kind === 'tall' || kind === 'short') {
-    body += `<rect y="150" width="400" height="150" fill="${kind === 'tall' ? '#4f7f3c' : '#7aa24d'}"/>`;
-    for (let i = 0; i < 170; i++) {
-      const x = rnd() * 400, y = 160 + rnd() * 140, h = kind === 'tall' ? 40 + rnd() * 70 : 5 + rnd() * 9;
-      body += `<path d="M${x.toFixed(0)} ${y.toFixed(0)} l${(rnd() * 8 - 4).toFixed(0)} -${h.toFixed(0)}" stroke="${kind === 'tall' ? '#2f5a25' : '#5d8a3b'}" stroke-width="2.4" stroke-linecap="round"/>`;
-    }
-  } else if (kind === 'kraal') {
-    body += '<rect y="170" width="400" height="130" fill="#b79a6e"/>';
-    for (let i = 0; i < 9; i++) body += `<rect x="${20 + i * 44}" y="100" width="9" height="90" fill="#6b4f2e"/>`;
-    body += '<rect x="10" y="118" width="380" height="8" fill="#85653c"/><rect x="10" y="150" width="380" height="8" fill="#85653c"/>';
-  } else if (kind === 'animal') {
-    // A plain, friendly farm animal drawn from simple shapes (the colour changes with the seed).
-    const coat = ['#7a4e2d', '#ece4d2', '#2f2a26', '#a8794b'][Math.floor(rnd() * 4)], spot = coat === '#ece4d2' ? '#2f2a26' : '#ece4d2', flip = rnd() > 0.5;
-    const spots = Array.from({ length: 3 }, () => `<ellipse cx="${(170 + rnd() * 90).toFixed(0)}" cy="${(170 + rnd() * 36).toFixed(0)}" rx="${(8 + rnd() * 14).toFixed(0)}" ry="${(6 + rnd() * 10).toFixed(0)}" fill="${spot}" opacity=".85"/>`).join('');
-    body += '<rect y="205" width="400" height="95" fill="#8fb36a"/><ellipse cx="205" cy="272" rx="110" ry="10" fill="#000" opacity=".12"/>';
-    body += `<g transform="${flip ? 'translate(400 0) scale(-1 1)' : ''}">${[140, 168, 246, 274].map(x => `<rect x="${x}" y="206" width="14" height="62" rx="5" fill="${coat}"/>`).join('')}<ellipse cx="215" cy="190" rx="95" ry="48" fill="${coat}"/>${spots}<path d="M305 168c22 4 26 30 20 52" stroke="${coat}" stroke-width="7" fill="none" stroke-linecap="round"/><ellipse cx="112" cy="162" rx="37" ry="31" fill="${coat}"/><ellipse cx="90" cy="176" rx="19" ry="14" fill="#d9b8a0"/><ellipse cx="132" cy="136" rx="15" ry="7" fill="${coat}" transform="rotate(-25 132 136)"/><circle cx="106" cy="154" r="3.6" fill="#17221c"/></g>`;
-  } else {
-    body += '<rect x="30" y="190" width="340" height="10" fill="#8a6b45"/><rect x="30" y="110" width="340" height="10" fill="#8a6b45"/>';
-    for (let i = 0; i < 9; i++) { const c = ['#2c6e8f', '#b3402f', '#e9a21b', '#2f7d50'][i % 4]; body += `<rect x="${44 + i * 36}" y="${i % 2 ? 140 : 70}" width="22" height="${i % 2 ? 50 : 40}" rx="4" fill="${c}"/>`; }
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/>${body}</svg>`;
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-}
 
 /* ---------- charts ---------- */
 function barChart(values, labels, { h = 120, hi = -1, fmt = v => v } = {}) {

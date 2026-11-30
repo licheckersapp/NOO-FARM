@@ -7,11 +7,13 @@ It installs from a link on Android, iPhone, Windows, Mac and Linux (a Progressiv
 
 | Part | State |
 |---|---|
-| Screens and rules (all sections) | Done, using sample data saved in the browser |
-| Installable app + opens offline | Done |
-| Real database, sign-in (Google + email), photo storage | Next: waiting for the NOO Supabase project |
-| Real notifications and SMS | After the database |
-| Hosting on Cloudflare Pages | After the database |
+| All sections connected to the real database (Supabase) | Done |
+| Sign-in: Google, or email + password with email confirmation and password reset. Invite only | Done |
+| Photos and documents stored privately (Supabase Storage) | Done |
+| Live updates (chat, notices, records) | Done |
+| Installable on any device, opens without signal | Done |
+| Hosting on Cloudflare Pages | Next |
+| Text messages (SMS) to workers without smartphones | Notices are marked for SMS; sending needs an SMS provider |
 
 ## Run it on your computer
 
@@ -19,21 +21,21 @@ It installs from a link on Android, iPhone, Windows, Mac and Linux (a Progressiv
 npm start          # opens http://localhost:5173
 ```
 
-Opening `index.html` straight from a folder also works, but then the app can't be installed or work offline (browsers only allow that over http/https).
+Google sign-in only returns to addresses listed in Supabase (Authentication → URL Configuration), so for local testing use email and password.
 
 ## Test it
 
-```bash
-npm install
-npm test           # clicks through every section as owner, developer, manager and workers
-```
+See [tests/README.md](tests/README.md): database rule checks (69) and a full browser test where five people run a farm day (24 steps).
 
 ## How it is built
 
 - `index.html` loads the styles and the scripts in order. No build step.
-- `js/util.js` dates, money, icons, images. `js/data.js` roles, permissions and sample data. `js/store.js` the saved state, permission checks, edit history and counts. `js/ui.js` shared buttons, forms, modals and drawers.
+- `js/config.js` which Supabase project to use. `js/db.js` loading data, calling the checked database functions, uploads and live updates.
+- `js/util.js` dates, money, icons, images. `js/data.js` roles and fixed lists. `js/store.js` permission checks, edit history and counts. `js/ui.js` shared buttons, forms, modals and drawers.
+- `supabase/migrations` the database: tables, rules (row level security) and every function that changes data.
 - `js/v-*.js` one file per section (livestock, money, chat…). `js/app.js` the shell, navigation, search and sign-in.
 - `sw.js` keeps the app's own files on the device for offline use. It never stores farm data.
+- `js/vendor/supabase-2.120.0.js` the Supabase client, kept in the repo so the app also opens without signal.
 
 ## Rules the app enforces
 

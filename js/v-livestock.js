@@ -22,7 +22,7 @@ Views.livestock = () => {
   const actions = can('add_records') ? `${btn(`${ico('plus', 16)} Daily report`, 'liv.report', {}, 'primary')}${btn('Record birth, death or sale', 'liv.event', {})}${btn('New section', 'liv.sec.add', {}, 'ghost')}` : '';
   const head = pageHead('Livestock', 'Counts are worked out from recorded events, so nobody can type a wrong total.', actions);
   const secChips = `<div class="chips sections">${S.sections.map(s => `<button class="chip big ${s.id === sec.id ? 'on' : ''}" data-act="liv.pick" data-k="${s.id}"><span>${s.icon}</span> ${esc(s.name)} <b>${sectionTotal(s)}</b></button>`).join('')}</div>`;
-  const counters = `<div class="counters">${sec.cats.map(c => `<div class="counter"><small>${esc(c.name)}</small><b class="num">${catCount(c)}</b></div>`).join('')}<div class="counter total"><small>Total ${esc(sec.name)}</small><b class="num">${total}</b></div></div>`;
+  const counters = `<div class="counters">${sec.cats.map(c => `<div class="counter"><small>${esc(c.name)}</small><b class="num">${catCount(c)}</b>${isTop(me().role) ? `<button class="link tiny" data-act="liv.opening" data-id="${c.id}" aria-label="Set the starting count of ${esc(c.name)}">Set starting count</button>` : ''}</div>`).join('')}<div class="counter total"><small>Total ${esc(sec.name)}</small><b class="num">${total}</b></div></div>`;
   const nudge = needReport && can('add_records') ? `<div class="notice warn">${ico('alert', 18)}<span>No daily report for ${esc(sec.name)} today yet.</span>${btn('Write it now', 'liv.report', {}, 'sm')}</div>` : '';
 
   let panel = '';
@@ -90,18 +90,25 @@ Acts['liv.tab'] = d => { ui.livTab = d.k; render(); };
 
 Acts['liv.sec.add'] = () => openModal({
   title: 'New livestock section',
-  body: `${field('Name', inp('name', { required: true, ph: 'For example: Pigs, Rabbits, Ducks' }))}${field('Icon (one emoji)', inp('icon', { value: '🐾' }))}${field('Groups inside it', inp('cats', { required: true, ph: 'Boars, Sows, Piglets' }), 'Separate with commas. You can mark the young ones later.')}`,
-  onSubmit: d => {
-    const id = slug(d.name) || uid('sec');
-    if (S.sections.some(s => s.id === id)) { toast('A section with this name already exists.', 'bad'); return false; }
-    const cats = d.cats.split(',').map(x => x.trim()).filter(Boolean).map(n => ({ id: `${id}-${slug(n)}`, name: n, base: 0, young: /kid|lamb|calf|calves|chick|poult|piglet|kit|cub|duckling/i.test(n) }));
-    S.sections.push({ id, name: d.name.trim(), icon: d.icon || '🐾', cats });
-    log('created', 'Section', `Added livestock section “${d.name.trim()}”.`); save(); ui.section = id; toast('Section added. Use “Record birth, death or sale” to add the animals.');
+  body: `${field('Name', inp('name', { required: true, ph: 'For example: Pigs, Rabbits, Ducks' }))}${field('Icon (one emoji)', inp('icon', { value: '🐾' }))}${field('Groups inside it', inp('cats', { required: true, ph: 'Boars, Sows, Piglets' }), 'Separate with commas. Each group starts at 0; record purchases or births to add animals, or ask the owner to set a starting count.')}`,
+  onSubmit: async d => {
+    const groups = d.cats.split(',').map(x => x.trim()).filter(Boolean).map(name => ({ name, count: 0, young: /kid|lamb|calf|calves|chick|poult|piglet|kit|cub|duckling/i.test(name) }));
+    const r = await act('add_section', { p_name: d.name, p_icon: d.icon, p_groups: groups }, 'Section added.');
+    if (!r.ok) return false;
+    ui.section = r.data;
   },
 });
 
-const SALE_FORMATS = { vis: v => VIS_LABEL[v] || VIS_LABEL.owner };
-const SALE_LABELS = { type: 'Type', cat: 'Group', qty: 'How many', date: 'Date', note: 'Note', buyer: 'Buyer', vis: 'Who can see it' };
+/* The owner side sets a group's starting count once (for example after the first head count). Later changes come from events. */
+Acts['liv.opening'] = d => {
+  const f = findCat(d.id); if (!f) return;
+  openModal({
+    title: `Starting count: ${f.cat.name}`,
+    body: `<p class="muted small">Use this only to set the real number from a head count. Births, deaths and sales after that are recorded as events.</p>${field('Starting count', inp('count', { type: 'number', min: 0, value: f.cat.base, required: true }))}${field('Reason', area('reason', '', { required: true, rows: 2, ph: 'Head count on 1 December by Kato and Dad' }))}`,
+    onSubmit: async v => (await act('set_opening_count', { p_category: f.cat.id, p_count: Math.floor(num(v.count)), p_reason: v.reason }, 'Starting count saved.')).ok || false,
+  });
+};
+
 
 function salePart(e) {
   const seeIt = !e || canSeeSale(e);
@@ -120,29 +127,19 @@ function eventForm(sec, e) {
 }
 Changes['liv.type'] = v => { const m = $('#money-part'); if (m) m.hidden = !['sale', 'purchase'].includes(v); const p = $('#sale-part'); if (p) p.hidden = v !== 'sale'; };
 
-const notifySaleShared = (e, who = S.meId) => notify(activeUsers().map(u => u.id), `${firstName(who)} shared a sale: ${e.qty} ${findCat(e.cat).cat.name} sold.`, { view: 'livestock', sec: findCat(e.cat).sec.id, tab: 'sold' });
-
 Acts['liv.event'] = () => {
   const sec = sectionById(ui.section);
   openModal({
     title: `Record an event: ${sec.name}`, body: eventForm(sec),
     onSubmit: async (d, files) => {
-      const cat = sec.cats.find(c => c.id === d.cat), qty = Math.max(1, Math.floor(num(d.qty)));
-      if (d.type === 'death' && !d.note.trim()) { toast('Please write the cause of death.', 'bad'); return false; }
-      const sign = EVENT_TYPES[d.type].sign;
-      if (sign < 0 && qty > catCount(cat)) { toast(`There are only ${catCount(cat)} in “${cat.name}”.`, 'bad'); return false; }
-      const ev = { id: uid('e'), ts: nowIso(), date: d.date, cat: cat.id, type: d.type, qty, note: d.note.trim(), by: S.meId, status: 'ok', edits: [] };
-      if (d.type === 'sale') {
-        ev.buyer = (d.buyer || '').trim();
-        ev.vis = isTop(me().role) && d.vis === 'team' ? 'team' : 'owner';
-        ev.photos = await Promise.all((files.photos || []).slice(0, 4).map(f => shrinkImage(f)));
-      }
-      const price = num(d.price);
-      if (price > 0 && ['sale', 'purchase'].includes(d.type)) { ev.price = price; addLedger({ type: d.type === 'sale' ? 'in' : 'out', cat: d.type === 'sale' ? (INCOME_CATS.find(c => c.toLowerCase().startsWith(sec.name.toLowerCase().slice(0, 4))) || 'Other income') : 'Livestock purchase', amount: price, date: d.date, desc: `${EVENT_TYPES[d.type].label} ${qty} ${cat.name.toLowerCase()}`, txId: d.tx || '', ev: ev.id }); }
-      S.events.push(ev);
-      log('created', 'Livestock', `${EVENT_TYPES[d.type].label}: ${qty} ${cat.name} (${sec.name}).`);
-      if (ev.vis === 'team') notifySaleShared(ev);
-      save(); toast(d.type === 'sale' ? 'Sale saved. The count is updated.' : 'Saved. The count is updated.');
+      const qty = Math.max(1, Math.floor(num(d.qty)));
+      const paths = d.type === 'sale' ? await tryUpload('sales', (files.photos || []).slice(0, 4)) : [];
+      if (paths === null) return false;
+      const r = await act('add_livestock_event', {
+        p_category: d.cat, p_type: d.type, p_qty: qty, p_date: d.date, p_note: d.note, p_price: num(d.price) || null, p_tx: d.tx || '',
+        p_buyer: d.buyer || '', p_visibility: d.vis || 'owner', p_photos: paths.map(path => ({ path, at: nowIso(), by: S.meId })),
+      }, d.type === 'sale' ? 'Sale saved. The count is updated.' : 'Saved. The count is updated.');
+      return r.ok || false;
     },
   });
 };
@@ -151,49 +148,36 @@ Acts['liv.event.edit'] = d => {
   const e = S.events.find(x => x.id === d.id), sec = findCat(e.cat).sec;
   openModal({
     title: 'Edit event', body: eventForm(sec, e) + lockNote('The old values stay in the change history.'),
-    onSubmit: f => {
-      const qty = Math.max(1, Math.floor(num(f.qty)));
-      const oldCat = findCat(e.cat).cat, newCat = sec.cats.find(c => c.id === f.cat);
-      const delta = EVENT_TYPES[f.type].sign * qty - EVENT_TYPES[e.type].sign * e.qty;
-      if (newCat.id === oldCat.id && catCount(newCat) + delta < 0) { toast('That would make the count negative.', 'bad'); return false; }
-      const patch = { type: f.type, cat: f.cat, qty, date: f.date, note: f.note.trim() };
-      if (f.type === 'sale') {
-        if (canSeeSale(e)) patch.buyer = (f.buyer || '').trim();
-        if (isTop(me().role)) patch.vis = f.vis === 'team' ? 'team' : 'owner';
-      }
-      const wasShared = e.vis === 'team';
-      applyEdit(e, patch, 'Livestock', `Edited ${EVENT_TYPES[e.type].label} (${sec.name})`, SALE_LABELS, SALE_FORMATS);
-      if (!wasShared && e.vis === 'team') notifySaleShared(e);
-      save(); toast('Saved. The change is recorded.');
-    },
+    onSubmit: async f => (await act('edit_livestock_event', {
+      p_id: e.id, p_category: f.cat, p_type: f.type, p_qty: Math.max(1, Math.floor(num(f.qty))), p_date: f.date, p_note: f.note,
+      p_buyer: f.type === 'sale' && canSeeSale(e) ? f.buyer || '' : null, p_visibility: f.vis || null,
+    }, 'Saved. The change is recorded.')).ok || false,
   });
 };
-Acts['liv.sale.share'] = d => {
+Acts['liv.sale.share'] = async d => {
   const e = S.events.find(x => x.id === d.id); if (!e || !isTop(me().role)) return;
-  const to = e.vis === 'team' ? 'owner' : 'team', c = findCat(e.cat).cat;
-  applyEdit(e, { vis: to }, 'Livestock', `Sale of ${e.qty} ${c.name}`, SALE_LABELS, SALE_FORMATS);
-  if (to === 'team') notifySaleShared(e);
-  save(); toast(to === 'team' ? 'Shared. Everyone on the farm can see this sale.' : 'Now private. Only the owner side can see it.'); render();
+  const to = e.vis === 'team' ? 'owner' : 'team';
+  const r = await act('edit_livestock_event', { p_id: e.id, p_category: e.cat, p_type: e.type, p_qty: e.qty, p_date: e.date, p_note: e.note, p_buyer: null, p_visibility: to },
+    to === 'team' ? 'Shared. Everyone on the farm can see this sale.' : 'Now private. Only the owner side can see it.');
+  if (r.ok) render();
 };
 Acts['liv.sale.photo'] = d => {
   const e = S.events.find(x => x.id === d.id), c = findCat(e.cat).cat;
   openModal({
     title: `Add photos: ${e.qty} ${c.name} sold`, body: fileIn('photos', 'Photos', { multiple: true }),
     onSubmit: async (f, files) => {
-      const added = await Promise.all((files.photos || []).slice(0, 4).map(x => shrinkImage(x)));
-      if (!added.length) { toast('Choose at least one photo.', 'bad'); return false; }
-      e.photos = [...(e.photos || []), ...added].slice(0, 8);
-      log('edited', 'Livestock', `Added ${added.length} ${plural(added.length, 'photo')} to the sale of ${e.qty} ${c.name}.`); save(); toast('Photos added.');
+      if (!files.photos?.length) { toast('Choose at least one photo.', 'bad'); return false; }
+      const paths = await tryUpload('sales', files.photos.slice(0, 4)); if (!paths) return false;
+      return (await act('add_sale_photos', { p_event: e.id, p_paths: paths }, 'Photos added.')).ok || false;
     },
   });
 };
 Acts['liv.event.void'] = d => {
-  const e = S.events.find(x => x.id === d.id);
-  askReason({ title: 'Cancel this record?', text: 'The record stays visible but no longer counts. The animal count goes back.', confirm: 'Cancel record', onDone: (_, note) => { e.status = 'voided'; e.voidReason = note; e.voidBy = S.meId; log('voided', 'Livestock', `Cancelled ${EVENT_TYPES[e.type].label} of ${e.qty}. Reason: ${note}`); save(); toast('Record cancelled.'); } });
+  askReason({ title: 'Cancel this record?', text: 'The record stays visible but no longer counts. The animal count goes back.', confirm: 'Cancel record',
+    onDone: async (_, note) => (await act('void_livestock_event', { p_id: d.id, p_reason: note }, 'Record cancelled.')).ok || false });
 };
 
 /* ----- sick animals ----- */
-const toPhotos = (files = []) => Promise.all(files.slice(0, 3).map(async f => ({ data: await shrinkImage(f), ts: nowIso(), by: S.meId })));
 function sickForm(sec, s) {
   const cats = sec.cats.map(c => [c.id, `${c.name} (${healthyCount(c)} healthy)`]);
   return `${s ? '' : row2(field('Which group', sel('cat', cats)), field('How many animals', inp('qty', { type: 'number', min: 1, value: 1, required: true }), 'Use more than 1 if they have the same sickness.'))}
@@ -210,13 +194,11 @@ Acts['liv.sick.add'] = () => {
   openModal({
     title: `Add a sick animal: ${sec.name}`, body: sickForm(sec),
     onSubmit: async (d, files) => {
-      const cat = sec.cats.find(c => c.id === d.cat), qty = Math.max(1, Math.floor(num(d.qty)));
-      if (qty > healthyCount(cat)) { toast(`Only ${healthyCount(cat)} healthy in “${cat.name}”.`, 'bad'); return false; }
-      const photos = await toPhotos(files.photos);
-      S.sick.push({ id: uid('s'), sec: sec.id, cat: cat.id, qty, animal: d.animal.trim(), problem: d.problem.trim(), signs: d.signs.trim(), treatment: d.treatment.trim(), since: today(), status: d.status, by: S.meId, photos, edits: [] });
-      log('created', 'Sick animal', `${qty} ${cat.name}: ${d.problem.trim()} (${sec.name}).`);
-      notify(activeUsers().filter(u => isTop(u.role) || u.role === 'manager').map(u => u.id), `${firstName(S.meId)} reported a sick animal: ${cat.name}, ${d.problem.trim()}.`, { view: 'livestock', sec: sec.id, tab: 'sick' });
-      save(); ui.livTab = 'sick'; toast('Added. It now counts as under care, not healthy.');
+      const paths = await tryUpload('sick', (files.photos || []).slice(0, 3)); if (!paths) return false;
+      const r = await act('add_sick_case', { p_category: d.cat, p_qty: Math.max(1, Math.floor(num(d.qty))), p_animal: d.animal, p_problem: d.problem,
+        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status, p_photos: paths }, 'Added. It now counts as under care, not healthy.');
+      if (!r.ok) return false;
+      ui.livTab = 'sick';
     },
   });
 };
@@ -225,10 +207,9 @@ Acts['liv.sick.edit'] = d => {
   openModal({
     title: `Update: ${sickTitle(s)}`, body: sickForm(sec, s) + lockNote('Changes are saved with your name and the time.'),
     onSubmit: async (f, files) => {
-      const changed = applyEdit(s, { animal: f.animal.trim(), problem: f.problem.trim(), signs: f.signs.trim(), treatment: f.treatment.trim(), status: f.status }, 'Sick animal', `Updated ${sickTitle(s)}`, { animal: 'Name or tag', problem: 'What is wrong', signs: 'Signs', treatment: 'Treatment', status: 'Status' }, { status: v => SICK_STATUS[v]?.[0] || v });
-      const added = await toPhotos(files.photos);
-      if (added.length) { s.photos = [...(s.photos || []), ...added]; log('edited', 'Sick animal', `Added ${added.length} ${plural(added.length, 'photo')} for ${sickTitle(s)}.`); }
-      save(); toast(changed || added.length ? 'Saved. The change is recorded.' : 'Nothing changed.');
+      const paths = await tryUpload('sick', (files.photos || []).slice(0, 3)); if (!paths) return false;
+      return (await act('update_sick_case', { p_id: s.id, p_animal: f.animal, p_problem: f.problem, p_signs: f.signs, p_treatment: f.treatment,
+        p_status: f.status, p_new_photos: paths }, 'Saved. The change is recorded.')).ok || false;
     },
   });
 };
@@ -239,8 +220,9 @@ Acts['liv.photo'] = () => {
     title: `Add a photo: ${sec.name}`, body: `${field('Title', inp('title', { value: `${sec.name}, ${fmtDay(today())}`, required: true }))}${fileIn('photo', 'Photo')}${field('Note (optional)', inp('note', { ph: 'All looking healthy' }))}`,
     onSubmit: async (d, files) => {
       const f = files.photo?.[0]; if (!f) { toast('Choose a photo.', 'bad'); return false; }
-      S.docs.push({ id: uid('d'), sec: sec.id, title: d.title.trim(), cat: 'Farm photos', kind: 'image', data: await shrinkImage(f), mime: 'image/jpeg', by: S.meId, ts: nowIso(), note: d.note.trim(), priv: false, edits: [] });
-      log('created', 'Photo', `Added a photo: ${d.title.trim()} (${sec.name}).`); save(); toast('Photo added. It also shows in Photos and documents.');
+      const paths = await tryUpload('docs', [f]); if (!paths) return false;
+      return (await act('add_document', { p_title: d.title, p_category: 'Farm photos', p_path: paths[0], p_mime: 'image/jpeg', p_section: sec.id, p_private: false, p_note: d.note },
+        'Photo added. It also shows in Photos and documents.')).ok || false;
     },
   });
 };
@@ -249,7 +231,7 @@ Acts['liv.photo'] = () => {
 function reportForm(sec, r) {
   const c = r?.checks || { kraal: true, clean: true, calves: true, feed: true };
   return `<p class="muted small">Today’s counts are filled in for you: <b>${sectionTotal(sec)} ${esc(sec.name.toLowerCase())}</b>. Births, deaths and sales are recorded as events so the total is always right.</p>
-  ${row2(field('Date', inp('date', { type: 'date', value: r?.date || today(), max: today(), required: true })), field('Pasture / feeding', sel('pasture', ['Pasture available', 'Hay or concentrate fed', 'Zero grazing', 'No feed available'], r?.pasture)))}
+  ${row2(r ? field('Date', `<p class="static">${esc(fmtLong(r.date))}</p>`) : field('Date', inp('date', { type: 'date', value: today(), max: today(), required: true })), field('Pasture / feeding', sel('pasture', ['Pasture available', 'Hay or concentrate fed', 'Zero grazing', 'No feed available'], r?.pasture)))}
   ${r ? '' : row2(field('Births today: males', inp('bm', { type: 'number', min: 0, value: 0 })), field('Births today: females', inp('bf', { type: 'number', min: 0, value: 0 })))}
   <fieldset class="checks"><legend>Done today</legend>${check('kraal', 'Kraal swept', c.kraal)}${check('clean', 'Cleanliness', c.clean)}${check('calves', 'Calf check', c.calves)}${check('feed', 'Feed-out hours kept', c.feed)}${check('water', 'Water available', r ? r.water : true)}</fieldset>
   ${field('Treatment given', area('treatments', r?.treatments || '', { rows: 3, ph: 'Which animal, which medicine, for what.' }))}${field('Comments', area('comments', r?.comments || '', { rows: 3, ph: 'Anything the owner should know.' }))}
@@ -260,13 +242,12 @@ Acts['liv.report'] = () => {
   openModal({
     title: `Daily report: ${sec.name}`, body: reportForm(sec), wide: true, submit: 'Send report',
     onSubmit: async (d, files) => {
-      const photos = await Promise.all((files.photos || []).slice(0, 4).map(f => shrinkImage(f)));
-      const bm = Math.max(0, Math.floor(num(d.bm))), bf = Math.max(0, Math.floor(num(d.bf)));
-      [['m', bm], ['f', bf]].forEach(([sex, n]) => { const c = youngCat(sec, sex); if (n && c) S.events.push({ id: uid('e'), ts: nowIso(), date: d.date, cat: c.id, type: 'birth', qty: n, note: 'From the daily report.', by: S.meId, status: 'ok', edits: [] }); });
-      S.reports.push({ id: uid('r'), sec: sec.id, date: d.date, ts: nowIso(), by: S.meId, snapshot: { total: sectionTotal(sec) }, birthsM: bm, birthsF: bf, treatments: d.treatments.trim(), checks: { kraal: d.kraal, clean: d.clean, calves: d.calves, feed: d.feed }, pasture: d.pasture, water: d.water, comments: d.comments.trim(), photos, edits: [] });
-      log('created', 'Daily report', `Daily report for ${sec.name}, ${fmtLong(d.date)}.`);
-      notify(activeUsers().filter(u => isTop(u.role) || u.role === 'manager').map(u => u.id), `${firstName(S.meId)} sent the ${sec.name} daily report.`, { view: 'livestock' });
-      save(); ui.livTab = 'reports'; toast('Report sent.');
+      const paths = await tryUpload('reports', (files.photos || []).slice(0, 4)); if (!paths) return false;
+      const r = await act('add_daily_report', { p_section: sec.id, p_date: d.date, p_births_m: Math.max(0, Math.floor(num(d.bm))), p_births_f: Math.max(0, Math.floor(num(d.bf))),
+        p_treatments: d.treatments, p_checks: { kraal: d.kraal, clean: d.clean, calves: d.calves, feed: d.feed }, p_pasture: d.pasture, p_water: d.water,
+        p_comments: d.comments, p_photos: paths }, 'Report sent.');
+      if (!r.ok) return false;
+      ui.livTab = 'reports';
     },
   });
 };
@@ -274,9 +255,7 @@ Acts['liv.report.edit'] = d => {
   const r = S.reports.find(x => x.id === d.id), sec = sectionById(r.sec);
   openModal({
     title: 'Edit daily report', body: reportForm(sec, r) + lockNote('Edits are saved with your name and the time.'), wide: true,
-    onSubmit: f => {
-      applyEdit(r, { date: f.date, pasture: f.pasture, treatments: f.treatments.trim(), comments: f.comments.trim(), water: f.water, checks: { kraal: f.kraal, clean: f.clean, calves: f.calves, feed: f.feed } }, 'Daily report', `Edited report of ${fmtLong(r.date)}`, { date: 'Date', pasture: 'Pasture', treatments: 'Treatment', comments: 'Comments', water: 'Water', checks: 'Checklist' });
-      save(); toast('Saved. The change is recorded.');
-    },
+    onSubmit: async f => (await act('edit_daily_report', { p_id: r.id, p_treatments: f.treatments, p_checks: { kraal: f.kraal, clean: f.clean, calves: f.calves, feed: f.feed },
+      p_pasture: f.pasture, p_water: f.water, p_comments: f.comments }, 'Saved. The change is recorded.')).ok || false,
   });
 };
