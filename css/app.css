@@ -314,7 +314,7 @@ ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:6px}
   @keyframes sheet{from{transform:translateY(40px);opacity:0}}
   .row2{grid-template-columns:1fr} .facts{grid-template-columns:100px 1fr}
 }
-@media (max-width:640px){.bento{grid-template-columns:1fr}.s4,.s8{grid-column:auto}.hero{min-height:230px}.kan{grid-template-columns:repeat(3,82vw)}}
+@media (max-width:640px){.bento{grid-template-columns:1fr}.s4,.s8{grid-column:auto}.hero{min-height:230px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.giant,.glass{transform:none!important}}
 
 /* signed-in person at the bottom of the sidebar */
@@ -333,3 +333,45 @@ ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 @keyframes install-in{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.install-card{animation:none}}
 .install-steps{padding-left:20px;display:grid;gap:12px;font-size:16px} .share-ico{display:inline-flex;vertical-align:middle;padding:2px 6px;border:1px solid var(--line);border-radius:8px}
+
+/* ---------- phones: everything reads top to bottom, nothing slides sideways ---------- */
+@media (max-width:700px){
+  /* tab rows wrap onto a second line instead of hiding tabs off the edge */
+  .seg{display:flex;flex-wrap:wrap;overflow:visible;width:100%}
+  .seg button{flex:1 1 auto;text-align:center;padding:9px 10px}
+
+  /* tables become a vertical list of compact cards: short facts two to a line, long text across the card */
+  .table-wrap{overflow:visible;background:none;border:0;box-shadow:none}
+  .tbl,.tbl tbody,.tbl tfoot{display:block;width:100%}
+  .tbl thead{display:none}
+  .tbl tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 10px;box-shadow:0 1px 2px rgba(23,53,42,.05)}
+  .tbl td,.tbl tbody tr:last-child td{display:block;border:0;padding:0;text-align:left;max-width:none;min-width:0;overflow-wrap:anywhere}
+  .tbl td::before{content:attr(data-label);display:block;color:var(--muted);font:600 11px var(--sans);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+  .tbl td[data-label=""]::before{content:none}
+  .tbl td[data-label=""]{grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px;align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
+  .tbl td[data-label=""]:empty{display:none}
+  .tbl td.note,.tbl td[data-label="What for" i],.tbl td[data-label="Details" i],.tbl td[data-label="Note" i],.tbl td[data-label="Item" i],.tbl td[data-label="For" i]{grid-column:1/-1}
+  .tbl td.r{text-align:left}
+  .tbl tr.click:active{background:#f1ece0}
+  .tbl tfoot tr{background:#f6f2e6}
+  .tbl td .mini-in{max-width:160px;width:100%}
+  .bar-actions.center{justify-content:center}
+
+  /* filters stack instead of pushing the page wider than the screen */
+  .filters{flex-direction:column;align-items:stretch} .filters label.inline{display:flex;flex-direction:column;align-items:stretch;gap:4px} .filters select,.filters input{width:100%}
+
+  /* totals (money, milk, calculator) become compact rows: label left, number right */
+  .grid3{grid-template-columns:1fr;gap:8px}
+  .card.stat{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:12px 16px}
+  .card.stat b.num{font-size:21px;margin:0}
+
+  /* jobs board: the three stages stacked, newest work on top */
+  .kan{grid-template-columns:1fr;overflow:visible}
+  .kcol{min-height:0}
+}
+
+/* folded explanations: open when needed, out of the way otherwise */
+details.explain{margin-top:16px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:4px 16px}
+details.explain summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+details.explain summary::after{content:'+';font-size:20px;line-height:1;color:var(--muted)} details.explain[open] summary::after{content:'−'}
+details.explain .cards{margin:4px 0 14px}

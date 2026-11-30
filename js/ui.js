@@ -37,6 +37,7 @@ function openModal({ title, body, submit = 'Save', danger = false, wide = false,
   formHandler = onSubmit;
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${esc(title)}</h3><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><form id="modal-form"><div class="modal-body">${body}</div><footer><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(submit)}</button></footer></form></div>`;
   document.body.classList.add('noscroll');
+  labelTables($('#overlay'));
   $('#modal-form [name]:not([type=hidden])')?.focus({ preventScroll: true });
 }
 function openDrawer(title, body, { sub = '' } = {}) {
@@ -44,6 +45,7 @@ function openDrawer(title, body, { sub = '' } = {}) {
   formHandler = null;
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><div><h3>${esc(title)}</h3>${sub ? `<p class="muted small">${sub}</p>` : ''}</div><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><div class="drawer-body">${body}</div></aside>`;
   document.body.classList.add('noscroll');
+  labelTables($('#overlay'));
 }
 function closeOverlay() {
   overlayToken++;
@@ -127,3 +129,15 @@ const photo = (src, alt = '', cls = '') => (src ? `<img class="photo ${cls}" src
 /* A photo that opens bigger when tapped. */
 const zoomable = (src, alt = '', cls = '') => `<button type="button" class="zoom" data-act="photo.zoom" aria-label="Enlarge photo: ${esc(alt)}">${photo(src, alt, cls)}</button>`;
 Acts['photo.zoom'] = (d, e, el) => { const img = $('img', el); if (img) openDrawer(img.alt || 'Photo', `<img class="photo large" src="${img.src}" alt="${esc(img.alt)}">`); };
+
+/* On a phone, every table turns into a vertical list of cards (see .tbl in app.css). Each cell gets its column name
+   from the table header here, once, so no screen has to repeat it. */
+function labelTables(root = document) {
+  $$('table.tbl', root).forEach(t => {
+    const heads = $$('thead th', t).map(th => th.textContent.trim());
+    $$('tbody tr, tfoot tr', t).forEach(tr => {
+      let col = 0;
+      [...tr.children].forEach(td => { if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[col] || ''); col += td.colSpan || 1; });
+    });
+  });
+}

@@ -176,7 +176,8 @@ function accessTab() {
     ${editable && !isTop(u.role) ? btn('Choose what they can do', 'acc.open', { id: u.id }, 'sm ghost') : `<span class="muted small">${isTop(u.role) ? 'Full access' : ''}</span>`}</li>`;
   }).join('');
   return `<div class="notice info">${ico('shield', 18)}<span>${m.role === 'developer' ? 'You are the developer. You are the only one who can make someone an Admin.' : '<b>Admin</b> is a technical role. Only the developer can give it, so a farm manager is never made an Admin by mistake.'}</span></div>
-  <div class="cards four">${roleCards}</div><ul class="acc-list">${rows}</ul>`;
+  <ul class="acc-list">${rows}</ul>
+  <details class="explain"><summary>What each role means</summary><div class="cards four">${roleCards}</div></details>`;
 }
 Changes['acc.role'] = async (role, el) => {
   const u = userById(el.dataset.id); if (!u || role === u.role) return;

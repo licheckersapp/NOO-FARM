@@ -66,6 +66,7 @@ function render() {
   if (!allowed(ui.view)) ui.view = 'home';
   updateChrome();
   $('#main').innerHTML = Views[ui.view]();
+  labelTables($('#main'));
   document.title = `${NAV.find(n => n[0] === ui.view)[1]} · NOO Farm`;
   if (ui.view === 'home') animateCounters($('#main'));
   if (ui.view === 'production' && ui.prodTab === 'calc') calcUpdate();
