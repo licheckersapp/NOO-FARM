@@ -58,6 +58,7 @@ function shape(raw) {
     removal: p.status === 'removed' ? { reason: p.removed_reason, note: '', ts: p.removed_at, by: p.removed_by } : null,
     perms: permsFor(out.permList, p.role, overrides[p.id] || {}), custom: overrides[p.id] || {},
   }));
+  out.joinRequests = raw.join_requests.map(r => ({ id: r.user_id, email: r.email, name: r.google_name || r.email, ts: r.requested_at, status: r.status, by: r.decided_by, at: r.decided_at, reason: r.reason }));
   out.invites = raw.invites.filter(i => !i.accepted_at && !i.cancelled_at).map(i => ({ id: i.id, email: i.email, name: i.full_name || i.email, role: i.role, ts: i.created_at, by: i.invited_by }));
 
   const catsBySec = {};
@@ -142,7 +143,7 @@ function permsFor(list, role, custom) {
 }
 
 const LOAD = [
-  ['farm_settings'], ['permissions'], ['profiles'], ['user_perms'], ['invites'], ['sections'], ['categories'],
+  ['farm_settings'], ['permissions'], ['profiles'], ['user_perms'], ['invites'], ['join_requests', '*', ['requested_at', 'desc']], ['sections'], ['categories'],
   ['livestock_events', '*', ['event_date', 'desc']], ['sale_details'], ['sick_cases', '*', ['since', 'desc']], ['daily_reports', '*', ['report_date', 'desc']],
   ['health_schedules'], ['health_done'], ['products'], ['price_history'], ['milk_records', '*', ['record_date', 'asc']], ['land_plots'],
   ['ledger', '*', ['entry_date', 'desc']], ['payments', '*', ['paid_on', 'desc']], ['tasks'], ['task_proofs'], ['inventory_items'], ['inventory_issues'],

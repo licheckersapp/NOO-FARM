@@ -75,9 +75,16 @@ function monthKey(offset) { const d = new Date(); d.setDate(1); d.setMonth(d.get
 const dueState = s => { const n = diffDays(s.next); return n < 0 ? 'overdue' : n <= 3 ? 'soon' : 'later'; };
 
 /* ---------- what needs attention (home page + bell) ---------- */
+/* People who signed in without an invite and wait for someone to approve them. */
+const pendingJoins = () => S.joinRequests.filter(r => r.status === 'pending');
+
 function attention() {
   const u = me(), out = [];
   const add = (tone, text, view, patch = {}) => out.push({ tone, text, view, patch });
+  if (can('manage_people')) {
+    const n = pendingJoins().length;
+    if (n) add('warn', `${n} ${plural(n, 'person', 'people')} asking to join the farm`, 'people', { peopleTab: 'team' });
+  }
   if (can('approve_finance')) {
     const n = S.ledger.filter(e => e.status === 'pending').length;
     if (n) add('warn', `${n} money ${plural(n, 'record')} waiting for your check`, 'money', { fin: { period: 'all', cat: 'all', type: 'all', status: 'pending' } });

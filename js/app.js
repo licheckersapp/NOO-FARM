@@ -16,7 +16,7 @@ function navBadge(id) {
   if (id === 'money') return can('approve_finance') ? S.ledger.filter(e => e.status === 'pending').length : S.ledger.filter(e => e.status === 'queried' && e.by === m.id).length;
   if (id === 'tasks') return (can('verify_tasks') ? S.tasks.filter(t => t.status === 'review' && t.submittedBy !== m.id).length : 0) + S.tasks.filter(t => t.assignee === m.id && t.status === 'todo' && t.due <= today()).length;
   if (id === 'chat') return sum(myChannels(), c => unread(c.id));
-  if (id === 'people') return S.payments.filter(p => p.worker === m.id && p.status === 'recorded').length;
+  if (id === 'people') return S.payments.filter(p => p.worker === m.id && p.status === 'recorded').length + (can('manage_people') ? pendingJoins().length : 0);
   if (id === 'health') return S.schedules.filter(s => dueState(s) === 'overdue').length;
   return 0;
 }
@@ -153,12 +153,14 @@ function renderLogin() {
     ${NOO.passwordSignIn ? `<div class="or"><span>or use your email</span></div>
     <form data-auth="signin">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${field('Password', inp('password', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Sign in</button></form>
     <p class="links"><button class="link" data-act="auth.step" data-k="forgot">Forgot password?</button><button class="link" data-act="auth.step" data-k="signup">First time? Set a password</button></p>` : err}
-    <p class="muted small">${ico('shield', 14)} Invite only. Use the Google account of the email the owner invited.</p>`;
+    <p class="muted small">${ico('shield', 14)} New here? Sign in with Google and the owner will approve you. Nobody sees farm records until then.</p>`;
   if (step === 'signup') inner = `${back}<h2>Set your password</h2><p class="muted small">Use the email the owner invited. We will send you a link to confirm it is yours.</p><form data-auth="signup">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${field('Password (8 or more characters)', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Create my sign-in</button></form>`;
   if (step === 'confirm') inner = `${back}<h2>Check your email</h2><p>We sent a link to <b>${esc(a.email)}</b>. Open it on this phone to confirm your email, then you are in.</p><p class="muted small">No email after a few minutes? Look in Spam, or go back and try again.</p>`;
   if (step === 'forgot') inner = `${back}<h2>Reset your password</h2><form data-auth="forgot">${field('Email', inp('email', { type: 'email', required: true, value: a.email || '' }))}${err}<button class="btn primary wide-btn">Send reset link</button></form>`;
   if (step === 'sent') inner = `${back}<h2>Check your email</h2><p>If <b>${esc(a.email)}</b> belongs to the farm, a reset link is on its way. Open it on this phone.</p>`;
   if (step === 'reset') inner = `<h2>Choose a new password</h2><form data-auth="reset">${field('New password', inp('password', { type: 'password', required: true }))}${field('Type it again', inp('again', { type: 'password', required: true }))}${err}<button class="btn primary wide-btn">Save password</button></form>`;
+  if (step === 'waiting') inner = `<h2>Waiting for approval</h2><p>You asked to join the farm as <b>${esc(a.email)}</b>. The owner has been told, and will add you to the team.</p><p class="muted small">You will get in as soon as they approve you. This page checks again whenever you come back to it.</p><button class="btn primary wide-btn" data-act="auth.retry">Check again</button><button class="btn ghost wide-btn" data-act="app.signout">Use another account</button>`;
+  if (step === 'declined') inner = `<h2>Not accepted</h2><p>The farm did not accept the request from <b>${esc(a.email)}</b>. If you think this is a mistake, please speak to the owner.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
   if (step === 'uninvited') inner = `<h2>Not on the farm yet</h2><p><b>${esc(a.email)}</b> was not invited. Ask the farm owner to add this exact email, then sign in again.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
   if (step === 'removed') inner = `<h2>Access removed</h2><p>This account was removed from the farm. If you think this is a mistake, please speak to the owner.</p><button class="btn primary wide-btn" data-act="app.signout">Sign out</button>`;
   if (step === 'details') { const m = me(); inner = `<h2>Confirm your details</h2><p class="muted">Welcome to the farm. Please check your name and phone. Everyone on the farm sees them in jobs, payments and chat.</p>
@@ -240,7 +242,11 @@ async function enter(session) {
       ui.auth = { step: 'error', error: plainError(err) }; renderLogin(); return;
     }
     const m = me();
-    if (!m || m.status !== 'active') { ui.auth = { step: m ? 'removed' : 'uninvited', email: session.user.email }; S = null; renderLogin(); return; }
+    if (!m || m.status !== 'active') {
+      const ask = S.joinRequests.find(r => r.id === session.user.id);   // signed in without an invite: their own request
+      const step = m ? 'removed' : ask?.status === 'declined' ? 'declined' : ask ? 'waiting' : 'uninvited';
+      ui.auth = { step, email: session.user.email }; S = null; renderLogin(); return;
+    }
     if (!m.confirmed) { ui.auth = { step: 'details' }; renderLogin(); return; }   // everyone writes their own name and phone first
     const asked = location.hash.slice(1);   // app shortcuts open a section directly, for example #chat
     ui.authed = true; ui.view = asked && allowed(asked) ? asked : 'home'; ui.auth = { step: 'choose' };
@@ -266,7 +272,10 @@ sb.auth.onAuthStateChange((event, session) => setTimeout(() => {
   if (event === 'SIGNED_OUT') leave();
 }, 0));
 boot();
-window.addEventListener('focus', () => { if (ui.authed) { markDelivered(); reloadSoon(); } });
+window.addEventListener('focus', () => {
+  if (ui.authed) { markDelivered(); reloadSoon(); }
+  else if (ui.auth.step === 'waiting') boot();   // approved while away: let them straight in
+});
 
 /* Install as an app + work offline. Only possible when served over https (or localhost), not from a file. */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

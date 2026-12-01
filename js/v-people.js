@@ -33,8 +33,9 @@ Acts['ppl.tab'] = d => { ui.peopleTab = d.k; render(); };
 function teamTab() {
   const card = u => `<button class="card person ${u.status}" data-act="ppl.open" data-id="${u.id}">${avatar(u.id, 48)}<div class="grow"><b>${esc(u.name)}</b><br><span class="muted small">${esc(ROLES[u.role].label)}</span><br>${u.smartphone ? '' : badge(`${ico('phone', 12)} No smartphone`, 'info')} ${u.status === 'removed' ? badge('Removed', 'bad') : ''}</div>${ico('chev', 16)}</button>`;
   const active = S.users.filter(u => u.status === 'active'), removed = S.users.filter(u => u.status === 'removed');
+  const joins = can('manage_people') ? joinRequestsHtml() : '';
   const invites = can('manage_people') && S.invites.length ? `<h4 class="sub">Invited, not signed in yet</h4><ul class="mini">${S.invites.map(i => `<li><span class="grow"><b>${esc(i.email)}</b><br><small class="muted">${esc(ROLES[i.role].label)} · invited ${esc(fmtLong(isoDay(i.ts)))}</small></span>${btn('Cancel invite', 'ppl.uninvite', { id: i.id }, 'sm ghost')}</li>`).join('')}</ul>` : '';
-  return `${invites}<div class="cards people">${active.map(card).join('')}</div>${removed.length ? `<h4 class="sub">Removed (kept for the records)</h4><div class="cards people">${removed.map(card).join('')}</div>` : ''}`;
+  return `${joins}${invites}<div class="cards people">${active.map(card).join('')}</div>${removed.length ? `<h4 class="sub">Removed (kept for the records)</h4><div class="cards people">${removed.map(card).join('')}</div>` : ''}`;
 }
 function openPerson(id) {
   const u = userById(id); if (!u) return;
@@ -56,15 +57,50 @@ Acts['ppl.open'] = d => openPerson(d.id);
 
 function personForm(u) {
   const self = u && u.id === S.meId && !isTop(u.role);
-  return `${field('Full name', inp('name', { value: u?.name || '', required: true }))}${row2(field('Phone', inp('phone', { value: u?.phone || '', ph: '+256 …' })), u ? field('Email', `<p class="static">${esc(u.email)}</p>`, 'The sign-in email cannot be changed.') : field('Email', inp('email', { type: 'email', required: true }), 'They sign in with this email, by Google or with a password.'))}
+  return `${field('Full name', inp('name', { value: u?.name || '', required: true }))}${row2(field('Phone', inp('phone', { value: u?.phone || '', ph: '+256 …' })), u ? field('Email', `<p class="static">${esc(u.email)}</p>`, 'The sign-in email cannot be changed.') : field('Email', inp('email', { type: 'email', required: true }), 'They sign in with Google using this email.'))}
   ${self ? '' : field('Job (optional)', inp('job', { value: u?.job || '', ph: 'Herdsman, milker, farm manager…' }))}
   ${check('smartphone', 'Has a smartphone', u ? u.smartphone : true)}<p class="muted small">Without a smartphone, their notices are marked for SMS, and a manager can send photo proof and confirm payments for them.</p>
   ${can('see_payroll') && !self ? field('Monthly pay (UGX)', inp('wage', { type: 'number', min: 0, value: u?.wage ?? 0 })) : ''}`;
 }
+/* ---------- asking to join ---------- */
+/* Someone signed in with Google without an invite. They see nothing until approved here. */
+function joinRequestsHtml() {
+  const waiting = pendingJoins(), declined = S.joinRequests.filter(r => r.status === 'declined');
+  const row = r => `<li><span class="grow"><b>${esc(r.email)}</b><br><small class="muted">${r.name !== r.email ? `${esc(r.name)} (name on Google) · ` : ''}asked ${esc(fmtStamp(r.ts))}</small></span>${r.status === 'pending'
+    ? `${btn('Approve', 'join.approve', { id: r.id }, 'sm primary')}${btn('Decline', 'join.decline', { id: r.id }, 'sm ghost')}`
+    : btn('Look again', 'join.reopen', { id: r.id }, 'sm ghost')}</li>`;
+  return `${waiting.length ? `<section class="join-box"><h4 class="sub">Asking to join (${waiting.length})</h4><p class="muted small">They signed in with Google. Approve only people you know: they will see farm records for their role.</p><ul class="mini">${waiting.map(row).join('')}</ul></section>` : ''}
+  ${declined.length ? `<details class="explain"><summary>Declined (${declined.length})</summary><ul class="mini">${declined.map(row).join('')}</ul></details>` : ''}`;
+}
+const joinById = id => S.joinRequests.find(r => r.id === id);
+Acts['join.approve'] = d => {
+  const r = joinById(d.id); if (!r) return;
+  openModal({
+    title: 'Approve to join', submit: 'Approve',
+    body: `<p><b>${esc(r.email)}</b>${r.name !== r.email ? `<br><span class="muted small">Name on Google: ${esc(r.name)}</span>` : ''}</p>
+    ${field('Role', sel('role', assignableRoles().map(x => [x, ROLES[x].label]), 'worker'))}
+    ${field('Job (optional)', inp('job', { ph: 'Herdsman, milker, farm manager…' }))}
+    ${can('see_payroll') ? field('Monthly pay in UGX (optional)', inp('wage', { type: 'number', min: 0 })) : ''}
+    ${check('smartphone', 'Has a smartphone', true)}
+    <p class="muted small">They confirm their own name and phone when they next open the app.${me().role !== 'developer' ? ' Only the developer can make someone an Admin.' : ''}</p>`,
+    onSubmit: async f => (await act('approve_join', { p_user: r.id, p_role: f.role, p_job_title: f.job || null, p_has_smartphone: !!f.smartphone, p_wage: f.wage ? Math.round(num(f.wage)) : null },
+      `${r.email} is now on the farm.`)).ok || false,
+  });
+};
+Acts['join.decline'] = d => {
+  const r = joinById(d.id); if (!r) return;
+  askReason({
+    title: `Decline ${r.email}?`, confirm: 'Decline', label: 'Why (only farm managers see this)',
+    text: 'They will not get into the farm. You can look at the request again later.',
+    onDone: async (_, note) => (await act('decline_join', { p_user: r.id, p_reason: note }, 'Declined.')).ok || false,
+  });
+};
+Acts['join.reopen'] = async d => { await act('reopen_join', { p_user: d.id }, 'The request is waiting again.'); render(); };
+
 /* An invite needs only the email and the role. The person writes their own name and phone when they first sign in. */
 Acts['ppl.add'] = () => openModal({
   title: 'Invite a person', submit: 'Send invite',
-  body: `${field('Their email', inp('email', { type: 'email', required: true, ph: 'name@gmail.com' }), 'They sign in with this email, by Google or with a password.')}
+  body: `${field('Their email', inp('email', { type: 'email', required: true, ph: 'name@gmail.com' }), 'They sign in with Google using this email.')}
   ${field('Role', sel('role', assignableRoles().map(r => [r, ROLES[r].label]), 'worker'))}
   ${field('Job (optional)', inp('job', { ph: 'Herdsman, milker, farm manager…' }))}
   ${can('see_payroll') ? field('Monthly pay in UGX (optional)', inp('wage', { type: 'number', min: 0 })) : ''}
@@ -74,7 +110,7 @@ Acts['ppl.add'] = () => openModal({
     const email = d.email.trim().toLowerCase();
     const r = await act('invite_person', { p_email: email, p_role: d.role, p_label: null, p_job_title: d.job || null, p_has_smartphone: !!d.smartphone, p_wage: d.wage ? Math.round(num(d.wage)) : null });
     if (!r.ok) return false;
-    openDrawer('Invite saved', `<p><b>${esc(email)}</b> can now join the farm as ${esc(ROLES[d.role].label)}.</p><p>Send them this link and ask them to sign in with that email, using Google or a password:</p><p><code>${esc(location.origin + location.pathname)}</code></p><p class="muted small">Until they sign in, they show under “Invited, not signed in yet”.</p>`);
+    openDrawer('Invite saved', `<p><b>${esc(email)}</b> can now join the farm as ${esc(ROLES[d.role].label)}.</p><p>Send them this link and ask them to sign in with Google using that email:</p><p><code>${esc(location.origin + location.pathname)}</code></p><p class="muted small">Until they sign in, they show under “Invited, not signed in yet”.</p>`);
   },
 });
 Acts['ppl.uninvite'] = async d => { await act('cancel_invite', { p_invite: d.id }, 'Invite cancelled.'); render(); };

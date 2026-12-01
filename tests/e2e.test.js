@@ -77,12 +77,13 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     eq((await sql("select count(*)::int n from invites where accepted_at is null and email like '%@example.test'")).at(0).n, 4, 'open invites');
   });
   for (const e of ['dad', 'kato', 'sarah', 'moses']) await post('/__admin/user', { email: `${e}@example.test`, password: 'testpass123' });
-  await check('a stranger who was not invited sees the "not on the farm" screen', async () => {
+  await check('a stranger who was not invited waits for approval and sees no farm data', async () => {
     await post('/__admin/user', { email: 'stranger@example.test', password: 'testpass123' });
     const ctx = await browser.createBrowserContext(), p = await ctx.newPage();
     await p.goto(APP); await p.waitForSelector('form[data-auth="signin"]');
     await p.type('[name=email]', 'stranger@example.test'); await p.type('[name=password]', 'testpass123'); await p.click('form[data-auth="signin"] button.primary');
-    await p.waitForFunction(() => /Not on the farm yet/.test(document.body.textContent), { timeout: 10000 });
+    await p.waitForFunction(() => /Waiting for approval/.test(document.body.textContent), { timeout: 10000 });
+    eq(await p.evaluate(() => S), null, 'no farm data');
     await ctx.close();
   });
 
@@ -305,6 +306,25 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await act(dev, '#main [data-act="ppl.edit"]'); await wait(200);
     await submit(dev, { phone: '+256 700 000 222' });
     eq(await ev(dev, 'me().phone'), '+256 700 000 222', 'own phone changed from settings');
+  });
+  await check('someone signs in without an invite, waits, and the owner approves them', async () => {
+    await post('/__admin/user', { email: 'newhand@example.test', password: 'testpass123' });
+    const ctx = await browser.createBrowserContext(), p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(`newhand: ${e.message}`));
+    await p.goto(APP); await p.waitForSelector('form[data-auth="signin"]');
+    await p.type('form[data-auth="signin"] [name=email]', 'newhand@example.test'); await p.type('form[data-auth="signin"] [name=password]', 'testpass123');
+    await p.click('form[data-auth="signin"] button.primary');
+    await p.waitForSelector('[data-act="auth.retry"]', { timeout: 15000 });
+    if (!/Waiting for approval/.test(await p.$eval('.login-card', e => e.textContent))) throw new Error('no waiting screen');
+    eq(await p.evaluate(() => S), null, 'no farm data while waiting');
+    await ev(dad, 'reload()'); await go(dad, 'people', "ui.peopleTab='team'"); await wait(200);
+    if (!/newhand@example.test/.test(await dad.$eval('#main', e => e.textContent))) throw new Error('owner does not see the request');
+    if (!(await ev(dad, "attention().some(a => /asking to join/.test(a.text))"))) throw new Error('not on the home screen list');
+    await dad.evaluate(() => [...document.querySelectorAll('.join-box li')].find(li => li.textContent.includes('newhand@example.test')).querySelector('[data-act="join.approve"]').click());
+    await wait(200); await submit(dad, { role: 'worker', job: 'Milker' });
+    await p.click('[data-act="auth.retry"]');
+    await p.waitForSelector('form[data-auth="details"]', { timeout: 15000 });
+    await ctx.close();
   });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');

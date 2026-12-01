@@ -13,7 +13,7 @@ pg_ctl -D /tmp/noo-db -o "-p 55432 -k /tmp -c listen_addresses=127.0.0.1" start
 P="psql -h /tmp -p 55432 -U postgres -v ON_ERROR_STOP=1"
 $P -f supabase/tests/supabase_stub.sql
 for m in supabase/migrations/*.sql; do $P -f "$m"; done
-for t in supabase/tests/0001_people.sql supabase/tests/0003_records.sql supabase/tests/0004_work_chat.sql; do $P -tA -f "$t"; done | grep -c PASS   # 75
+for t in supabase/tests/0001_people.sql supabase/tests/0003_records.sql supabase/tests/0004_work_chat.sql supabase/tests/0007_join.sql; do $P -tA -f "$t"; done | grep -c PASS   # 94
 ```
 
 Every line must say `PASS`.
