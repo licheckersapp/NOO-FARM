@@ -26,17 +26,29 @@ function openDoc(id) {
   <dl class="facts"><dt>Added by</dt><dd>${person(d.by)}</dd><dt>When</dt><dd>${esc(fmtStamp(d.ts))}</dd>${d.note ? `<dt>Note</dt><dd>${esc(d.note)}</dd>` : ''}${d.voidReason ? `<dt>Archived because</dt><dd>${esc(d.voidReason)}</dd>` : ''}</dl>${historyHtml(d)}<div class="drawer-actions">${acts.join('')}</div>`);
 }
 Acts['doc.add'] = () => openModal({
-  title: 'Upload a photo or document',
-  body: `${fileIn('file', 'Choose a file', { accept: 'image/*,application/pdf', hint: 'Photo or PDF, up to 10 MB.' })}${field('Title', inp('title', { required: true, ph: 'Penicillin on the shelf' }))}${row2(field('Group', sel('cat', DOC_CATS, 'Farm photos')), can('see_credentials') ? field('Privacy', check('priv', 'Private: only people allowed to see credentials', false)) : '<span></span>')}${field('Note (optional)', area('note', '', { rows: 2 }))}`,
+  title: 'Upload photos or documents',
+  body: `${fileIn('file', 'Choose files', { accept: 'image/*,application/pdf', hint: `Photos or PDFs, up to ${MAX_FILES} at once, each up to 10 MB.` })}${field('Title', inp('title', { required: true, ph: 'Penicillin on the shelf' }), 'With several files, each gets this title and a number: "Fence repair (2 of 3)".')}${row2(field('Group', sel('cat', DOC_CATS, 'Farm photos')), can('see_credentials') ? field('Privacy', check('priv', 'Private: only people allowed to see credentials', false)) : '<span></span>')}${field('Note (optional)', area('note', '', { rows: 2 }))}`,
   onSubmit: async (d, files) => {
-    const f = files.file?.[0]; if (!f) { toast('Please choose a file.', 'bad'); return false; }
-    if (f.size > 10e6) { toast('This file is bigger than 10 MB. Please choose a smaller one.', 'bad'); return false; }
+    const list = files.file || []; if (!list.length) { toast('Please choose a file.', 'bad'); return false; }
+    const big = list.find(f => f.size > 10e6); if (big) { toast(`"${big.name}" is bigger than 10 MB. Please choose a smaller one.`, 'bad'); return false; }
     if (d.cat === 'Credentials' && !can('see_credentials')) { toast('Only people allowed to see private documents can add credentials.', 'bad'); return false; }
-    const paths = await tryUpload('docs', [f]); if (!paths) return false;
-    return (await act('add_document', { p_title: d.title, p_category: d.cat, p_path: paths[0], p_mime: f.type.startsWith('image/') ? 'image/jpeg' : f.type,
-      p_section: null, p_private: !!d.priv || d.cat === 'Credentials', p_note: d.note }, 'Uploaded.')).ok || false;
+    return addDocuments(list, { title: d.title, cat: d.cat, section: null, priv: !!d.priv || d.cat === 'Credentials', note: d.note });
   },
 });
+/* One document per file. With several files the titles are numbered so each stays easy to find. */
+async function addDocuments(list, { title, cat, section, priv, note }) {
+  const paths = await tryUpload('docs', list); if (!paths) return false;
+  let saved = 0;
+  for (const [i, f] of list.entries()) {
+    const { error } = await sb.rpc('add_document', { p_title: list.length > 1 ? `${title.trim()} (${i + 1} of ${list.length})` : title, p_category: cat, p_path: paths[i],
+      p_mime: f.type.startsWith('image/') ? 'image/jpeg' : f.type, p_section: section, p_private: priv, p_note: note });
+    if (error) { toast(`${saved} of ${list.length} saved. ${plainError(error)}`, 'bad'); await reload(); return false; }
+    saved++;
+  }
+  await reload();
+  toast(saved > 1 ? `${saved} files uploaded.` : 'Uploaded.', 'ok');
+  return true;
+}
 Acts['doc.edit'] = d => {
   const x = S.docs.find(y => y.id === d.id);
   openModal({ title: 'Edit details', body: `${field('Title', inp('title', { value: x.title, required: true }))}${field('Group', sel('cat', DOC_CATS, x.cat))}${can('see_credentials') ? check('priv', 'Private: only people allowed to see credentials', x.priv) : ''}${field('Note', area('note', x.note, { rows: 2 }))}`,

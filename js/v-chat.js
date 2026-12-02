@@ -85,7 +85,7 @@ Views.chat = () => {
   <div class="chat ${st.pane === 'thread' ? 'show-thread' : ''}"><aside class="chat-list"><div class="seg chat-tabs" role="tablist">${tabBtn('general', 'General', totalUnread(false))}${tabBtn('private', 'Private', totalUnread(true))}</div>${tab === 'private' ? '<input type="search" id="chat-find" class="chat-find" placeholder="Find a person" aria-label="Find a person">' : ''}<div class="ch-list" role="list">${shown.map(row).join('')}</div></aside>
   <section class="chat-main"><header><button class="icon-btn back" data-act="chat.back" aria-label="Back to all chats">${ico('chev', 20)}</button><span class="grow head-text"><b>${cur.dm ? '' : '# '}${esc(cur.name)}</b><span class="muted small">${cur.dm ? `${ico('lock', 12)} Only you and ${esc(cur.name.split(' ')[0])} can read this` : esc(cur.about)}</span></span></header>
   <div class="msgs" id="msgs">${msgs.length ? body : empty('No messages yet', 'Say hello.')}</div>
-  <div class="composer-wrap">${reply}<div class="composer"><div id="mention-pop" class="mention-pop" hidden></div><label class="icon-btn attach" aria-label="Attach a photo">${ico('camera', 20)}<input type="file" id="chat-file" accept="image/*" hidden></label><textarea id="chat-input" rows="1" placeholder="Write a message. Type @ to mention someone." aria-label="Message">${esc(st.drafts[cur.id] || '')}</textarea>${btn(ico('send', 18), 'chat.send', {}, 'primary icon-send')}</div><small id="attach-note" class="muted attach-note" hidden></small></div></section></div>`;
+  <div class="composer-wrap">${reply}<div class="composer"><div id="mention-pop" class="mention-pop" hidden></div><label class="icon-btn attach" aria-label="Attach photos">${ico('camera', 20)}<input type="file" id="chat-file" accept="image/*" multiple hidden></label><textarea id="chat-input" rows="1" placeholder="Write a message. Type @ to mention someone." aria-label="Message">${esc(st.drafts[cur.id] || '')}</textarea>${btn(ico('send', 18), 'chat.send', {}, 'primary icon-send')}</div><small id="attach-note" class="muted attach-note" hidden></small></div></section></div>`;
 };
 
 /* Redraw the chat but keep the scroll position (so a reaction doesn't jump you to the bottom). */
@@ -124,15 +124,19 @@ Acts['chat.info'] = d => {
 
 let sending = false;
 Acts['chat.send'] = async () => {
-  const box = $('#chat-input'), file = $('#chat-file')?.files?.[0]; if (!box || sending) return;
-  const text = box.value.trim(); if (!text && !file) return;
+  const box = $('#chat-input'), files = [...($('#chat-file')?.files || [])].slice(0, MAX_FILES); if (!box || sending) return;
+  const text = box.value.trim(); if (!text && !files.length) return;
   const st = chatStore(), ch = st.ch, reply = st.reply && S.messages.find(m => m.id === st.reply && m.ch === ch);
   sending = true;
   try {
-    const paths = file ? await tryUpload('chat', [file]) : [];
+    const paths = await tryUpload('chat', files);
     if (paths === null) return;
-    const { error } = await sb.rpc('send_message', { p_channel: ch, p_body: text, p_image: paths[0] || null, p_reply_to: reply?.id || null });
-    if (error) { toast(plainError(error), 'bad'); return; }
+    /* Like other chat apps: each photo is its own message, and the text and reply go with the first one. */
+    const sends = paths.length ? paths.map((p, i) => ({ body: i ? '' : text, image: p, reply: i ? null : reply?.id || null })) : [{ body: text, image: null, reply: reply?.id || null }];
+    for (const [i, m] of sends.entries()) {
+      const { error } = await sb.rpc('send_message', { p_channel: ch, p_body: m.body, p_image: m.image, p_reply_to: m.reply });
+      if (error) { toast(i ? `${i} of ${sends.length} photos sent. ${plainError(error)}` : plainError(error), 'bad'); if (i) await reload(); render(); return; }
+    }
     st.drafts[ch] = ''; st.reply = null; st.picker = null;
     await reload(); render();
     $('#chat-input')?.focus();
@@ -145,8 +149,9 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id !== 'chat-file') return;
-  const note = $('#attach-note'), f = e.target.files[0]; if (!note) return;
-  note.hidden = !f; note.textContent = f ? `📷 Photo ready to send: ${f.name}` : '';
+  const note = $('#attach-note'), n = e.target.files.length; if (!note) return;
+  if (n > MAX_FILES) toast(`Only the first ${MAX_FILES} photos will be sent.`, 'bad');
+  note.hidden = !n; note.textContent = n > 1 ? `📷 ${Math.min(n, MAX_FILES)} photos ready to send` : n ? `📷 Photo ready to send: ${e.target.files[0].name}` : '';
 });
 document.addEventListener('input', e => {
   if (e.target.id !== 'chat-input') return;

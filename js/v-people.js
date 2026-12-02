@@ -160,19 +160,19 @@ function openPayment(id) {
   if (p.status !== 'voided' && can('void_records')) acts.push(btn('Cancel this payment', 'pay.void', { id }, 'ghost danger-t'));
   openDrawer(`${ugx(p.amount)} to ${w.name}`, `<p>${payBadge(p)} ${editedBadge(p)}</p>
     <dl class="facts"><dt>For</dt><dd>${esc(p.period)}</dd><dt>How</dt><dd>${esc(p.method)}</dd><dt>Transaction ID</dt><dd>${p.txId ? `<code>${esc(p.txId)}</code><br><small class="muted">Find this on the ${p.method === 'Bank' ? 'bank' : 'mobile money'} statement to prove the payment.</small>` : '<span class="muted">Cash: no ID</span>'}</dd>${p.note ? `<dt>Note</dt><dd>${esc(p.note)}</dd>` : ''}</dl>
-    ${p.proof ? `<h4 class="sub">Proof photo</h4>${zoomable(p.proof, 'Proof of payment', 'large')}` : ''}
+    ${p.proofs.length ? `<h4 class="sub">Proof ${p.proofs.length > 1 ? `photos (${p.proofs.length})` : 'photo'}</h4><div class="thumbs" data-gallery>${p.proofs.map((x, i) => zoomable(x, `Proof ${i + 1}: ${ugx(p.amount)} to ${w.name}`)).join('')}</div>` : ''}
     <h4 class="sub">Progress</h4><ul class="steps">${steps.join('')}</ul>${historyHtml(p)}<div class="drawer-actions">${acts.join('')}</div>`);
 }
-Acts['pay.confirm'] = async d => { const r = await act('confirm_payment', { p_id: d.id, p_proxy_photo: null }, 'Thank you. Payment confirmed.'); if (r.ok) openPayment(d.id); };
+Acts['pay.confirm'] = async d => { const r = await act('confirm_payment', { p_id: d.id, p_proxy_photos: [] }, 'Thank you. Payment confirmed.'); if (r.ok) openPayment(d.id); };
 Acts['pay.dispute'] = d => askReason({ title: 'I did not receive this', text: 'The owner will be told at once and will check the transaction ID.', label: 'What happened?', confirm: 'Send',
   onDone: async (_, note) => (await act('dispute_payment', { p_id: d.id, p_reason: note }, 'Sent. The owner will check.')).ok || false });
 Acts['pay.proxy'] = d => {
   const p = S.payments.find(x => x.id === d.id), w = userById(p.worker);
-  openModal({ title: `Confirm for ${w.name}`, submit: 'Confirm with proof', body: `<p class="muted">${esc(w.name)} has no smartphone. Attach a photo of the payment SMS on their phone, or of their signature. The record will show that you confirmed it for them.</p>${fileIn('proof', 'Photo proof (required)')}`,
+  openModal({ title: `Confirm for ${w.name}`, submit: 'Confirm with proof', body: `<p class="muted">${esc(w.name)} has no smartphone. Attach a photo of the payment SMS on their phone, or of their signature. The record will show that you confirmed it for them.</p>${fileIn('proof', 'Photo proof (required)', { hint: 'You can add several: the SMS, and a signature.' })}`,
     onSubmit: async (f, files) => {
       if (!files.proof?.length) { toast('Please add a photo as proof.', 'bad'); return false; }
-      const paths = await tryUpload('payments', files.proof.slice(0, 1)); if (!paths) return false;
-      return (await act('confirm_payment', { p_id: p.id, p_proxy_photo: paths[0] }, 'Confirmed with photo proof.')).ok || false;
+      const paths = await tryUpload('payments', files.proof); if (!paths) return false;
+      return (await act('confirm_payment', { p_id: p.id, p_proxy_photos: paths }, 'Confirmed with photo proof.')).ok || false;
     } });
 };
 Acts['pay.match'] = async d => { const r = await act('match_payment', { p_id: d.id }, 'Marked as matched.'); if (r.ok) openPayment(d.id); };

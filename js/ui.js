@@ -28,7 +28,28 @@ const inp = (name, o = {}) => `<input name="${name}" type="${o.type || 'text'}" 
 const sel = (name, options, value, o = {}) => `<select name="${name}" ${o.required ? 'required' : ''} ${o.change ? `data-change="${o.change}"` : ''}>${options.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
 const area = (name, value = '', o = {}) => `<textarea name="${name}" rows="${o.rows || 3}" ${o.required ? 'required' : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''}>${esc(value)}</textarea>`;
 const check = (name, label, on) => `<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
-const fileIn = (name, label, o = {}) => `<label class="field"><span>${label}</span><input type="file" name="${name}" ${o.accept === undefined ? 'accept="image/*"' : o.accept ? `accept="${o.accept}"` : ''} ${o.multiple ? 'multiple' : ''}><small>${o.hint || 'Take a photo or choose one from your phone.'}</small></label>`;
+/* A photo box. Several photos can be chosen at once (up to MAX_FILES) unless one: true.
+   The chosen photos show as small previews under the box (see the change handler below). */
+const MAX_FILES = 10;
+const fileIn = (name, label, o = {}) => `<div class="field file-field"><label><span>${label}</span><input type="file" name="${name}" ${o.accept === undefined ? 'accept="image/*"' : o.accept ? `accept="${o.accept}"` : ''} ${o.one ? '' : 'multiple'}></label>
+  <small>${o.hint || (o.one ? 'Take a photo or choose one from your phone.' : `Take photos or choose several at once (up to ${MAX_FILES}).`)}</small><div class="picks" hidden></div></div>`;
+
+/* Show what was chosen in a photo box; more than MAX_FILES are trimmed with a message. */
+document.addEventListener('change', e => {
+  const input = e.target;
+  if (input.type !== 'file' || !input.closest('.file-field')) return;
+  if (input.files.length > MAX_FILES) {
+    const keep = new DataTransfer();
+    [...input.files].slice(0, MAX_FILES).forEach(f => keep.items.add(f));
+    input.files = keep.files;
+    toast(`Only the first ${MAX_FILES} were kept. Add the rest in another record.`, 'bad');
+  }
+  const box = $('.picks', input.closest('.file-field')), files = [...input.files];
+  box.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src));
+  box.hidden = !files.length;
+  box.innerHTML = files.map(f => f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="${esc(f.name)}">` : `<span class="pick-file">${ico('file', 18)}${esc(f.name)}</span>`).join('')
+    + (files.length > 1 ? `<small class="muted">${files.length} chosen</small>` : '');
+});
 const row2 = (a, b) => `<div class="row2">${a}${b}</div>`;
 
 /* ---------- dialogs and drawers ---------- */
@@ -80,12 +101,15 @@ function askReason({ title, text, label = 'Reason', reasons = null, confirm = 'C
   });
 }
 
-function toast(msg, tone = '') {
+function toast(msg, tone = '', { stay = false } = {}) {
   const el = document.createElement('div');
   el.className = `toast ${tone}`; el.textContent = msg;
+  el.dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400); };
   $('#toasts').appendChild(el);
+  if (stay) return el;   // the caller dismisses it, e.g. when an upload finishes
   setTimeout(() => el.classList.add('out'), 3200);
   setTimeout(() => el.remove(), 3700);
+  return el;
 }
 
 /* ---------- click, change and keyboard handling ---------- */

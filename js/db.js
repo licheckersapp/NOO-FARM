@@ -98,13 +98,13 @@ function shape(raw) {
   out.plots = raw.land_plots.map(p => ({ id: p.id, name: p.name, use: p.use, acres: num(p.acres), planted: p.planted || '', harvest: p.harvest || '', status: p.state, edits: mapEdits(p.edits) }));
   out.ledger = raw.ledger.map(e => ({
     id: e.id, type: e.kind, cat: e.category, amount: e.amount, date: e.entry_date, desc: e.description, by: e.created_by, txId: e.tx_id,
-    receipt: fileUrl(e.receipt_path), receiptPath: e.receipt_path, createdAt: e.created_at, status: e.status, reviewNote: e.review_note,
+    receipts: (e.receipt_paths || []).map(fileUrl).filter(Boolean), createdAt: e.created_at, status: e.status, reviewNote: e.review_note,
     reviewedBy: e.reviewed_by, reviewedAt: e.reviewed_at, evId: e.event_id, payId: e.payment_id, voidReason: e.void_reason, edits: mapEdits(e.edits),
   }));
   out.payments = raw.payments.map(p => ({
     id: p.id, worker: p.worker_id, amount: p.amount, paidOn: p.paid_on, time: (p.paid_time || '').slice(0, 5), period: p.period, method: p.method, txId: p.tx_id,
     note: p.note, recordedAt: p.created_at, by: p.created_by, status: p.status, confirmedAt: p.confirmed_at, confirmedBy: p.confirmed_by, confirmMode: p.confirm_mode,
-    proof: fileUrl(p.proxy_photo), disputeNote: p.dispute_reason, matchedBy: p.matched_by, matchedAt: p.matched_at, voidReason: p.void_reason, edits: mapEdits(p.edits),
+    proofs: (p.proxy_photos || []).map(fileUrl).filter(Boolean), disputeNote: p.dispute_reason, matchedBy: p.matched_by, matchedAt: p.matched_at, voidReason: p.void_reason, edits: mapEdits(p.edits),
   }));
   const proofs = {};
   raw.task_proofs.forEach(x => (proofs[x.task_id] ||= []).push({ id: x.id, kind: x.kind, data: fileUrl(x.path), by: x.uploaded_by, onBehalf: x.on_behalf_of, ts: x.created_at }));
@@ -153,7 +153,7 @@ const LOAD = [
 const PHOTO_PATHS = raw => [
   ...raw.sale_details.flatMap(d => (d.photos || []).map(p => p.path)), ...raw.sick_cases.flatMap(s => (s.photos || []).map(p => p.path)),
   ...raw.daily_reports.flatMap(r => (r.photos || []).map(p => p.path)), ...raw.task_proofs.map(x => x.path), ...raw.documents.map(d => d.path),
-  ...raw.messages.map(m => m.image_path), ...raw.ledger.map(e => e.receipt_path), ...raw.payments.map(p => p.proxy_photo),
+  ...raw.messages.map(m => m.image_path), ...raw.ledger.flatMap(e => e.receipt_paths || []), ...raw.payments.flatMap(p => p.proxy_photos || []),
 ];
 
 async function loadAll(meId) {
@@ -208,18 +208,32 @@ async function act(fn, args = {}, okMessage = '') {
   return { ok: true, data };
 }
 
-/* Upload photos or files into the person's own folder. Photos are made smaller first so they load fast on a farm connection. */
+/* Upload photos or files into the person's own folder. Photos are made smaller first so they load fast on a farm connection.
+   Uploads go three at a time: faster than one by one, gentle on a weak phone signal.
+   Paths come back in the order the files were chosen. Several files show a running count. */
+const UPLOAD_AT_ONCE = 3;
+async function uploadOne(area, f) {
+  const isImage = f.type.startsWith('image/');
+  const body = isImage ? await (await fetch(await shrinkImage(f))).blob() : f;
+  const ext = isImage ? 'jpg' : (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const path = `${area}/${S.meId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await sb.storage.from(NOO.bucket).upload(path, body, { contentType: isImage ? 'image/jpeg' : f.type || 'application/octet-stream', upsert: false });
+  if (error) throw new Error(`Upload failed: ${plainError(error)}`);
+  return path;
+}
 async function uploadFiles(area, files = []) {
-  const paths = [];
-  for (const f of files) {
-    const isImage = f.type.startsWith('image/');
-    const body = isImage ? await (await fetch(await shrinkImage(f))).blob() : f;
-    const ext = isImage ? 'jpg' : (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const path = `${area}/${S.meId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await sb.storage.from(NOO.bucket).upload(path, body, { contentType: isImage ? 'image/jpeg' : f.type || 'application/octet-stream', upsert: false });
-    if (error) throw new Error(`Upload failed: ${plainError(error)}`);
-    paths.push(path);
-  }
+  const paths = new Array(files.length);
+  let next = 0, done = 0;
+  const progress = files.length > 1 ? toast(`Uploading 0 of ${files.length} photos…`, '', { stay: true }) : null;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      paths[i] = await uploadOne(area, files[i]);
+      if (progress) progress.textContent = `Uploading ${++done} of ${files.length} photos…`;
+    }
+  };
+  try { await Promise.all(Array.from({ length: Math.min(UPLOAD_AT_ONCE, files.length) }, worker)); }
+  finally { progress?.dismiss(); }
   return paths;
 }
 /* Upload, and show a message instead of breaking if it fails. Returns null on failure. */

@@ -63,11 +63,11 @@ Acts['task.proof'] = d => {
   const t = S.tasks.find(x => x.id === d.id), onBehalf = t.assignee !== S.meId;
   openModal({
     title: onBehalf ? `Proof for ${firstName(t.assignee)}` : 'Send photo proof', submit: 'Send for checking',
-    body: `${onBehalf ? `<div class="notice info">${ico('phone', 18)}<span>${esc(nameOf(t.assignee))} has no smartphone, so you are sending the proof for them. The record will say so.</span></div>` : ''}${fileIn('before', 'Photo before the work (optional)')}${fileIn('after', t.requireProof ? 'Photo of the finished work' : 'Photo of the finished work (optional)')}`,
+    body: `${onBehalf ? `<div class="notice info">${ico('phone', 18)}<span>${esc(nameOf(t.assignee))} has no smartphone, so you are sending the proof for them. The record will say so.</span></div>` : ''}${fileIn('before', 'Photos before the work (optional)')}${fileIn('after', t.requireProof ? 'Photos of the finished work' : 'Photos of the finished work (optional)')}`,
     onSubmit: async (f, files) => {
       if (t.requireProof && !files.after?.length) { toast('Please add a photo of the finished work.', 'bad'); return false; }
-      const before = await tryUpload('tasks', (files.before || []).slice(0, 1)); if (!before) return false;
-      const after = await tryUpload('tasks', (files.after || []).slice(0, 1)); if (!after) return false;
+      const before = await tryUpload('tasks', files.before || []); if (!before) return false;
+      const after = await tryUpload('tasks', files.after || []); if (!after) return false;
       return (await act('submit_task_proof', { p_id: t.id, p_paths: [...before, ...after], p_kinds: [...before.map(() => 'before'), ...after.map(() => 'after')], p_note: '' }, 'Sent for checking.')).ok || false;
     },
   });

@@ -62,7 +62,7 @@ function openFinance(id) {
   openDrawer(`${e.type === 'in' ? 'Money in' : 'Money out'}: ${e.cat}`, `
     <p class="amount ${e.type === 'in' ? 'pos' : ''}">${e.type === 'in' ? '+' : '−'}${ugx(e.amount)}</p><p>${statusBadge(e)} ${isLate(e) ? badge('Late entry', 'info') : ''} ${editedBadge(e)}</p>
     <dl class="facts"><dt>What for</dt><dd>${esc(e.desc)}</dd><dt>Date</dt><dd>${esc(fmtLong(e.date))}${isLate(e) ? ` <small class="muted">(entered ${esc(fmtLong(isoDay(e.createdAt)))})</small>` : ''}</dd><dt>Transaction ID</dt><dd>${e.txId ? `<code>${esc(e.txId)}</code><br><small class="muted">Use this to find the line on the mobile money or bank statement.</small>` : '<span class="muted">Not added</span>'}</dd><dt>Entered by</dt><dd>${person(e.by)}</dd>${e.payId ? '<dt>Linked to</dt><dd>A worker payment (People → Payments)</dd>' : ''}${e.evId ? '<dt>Linked to</dt><dd>A livestock event</dd>' : ''}</dl>
-    ${e.receipt ? `<h4 class="sub">Receipt</h4>${zoomable(e.receipt, 'Receipt', 'large')}` : ''}
+    ${e.receipts.length ? `<h4 class="sub">Receipt ${e.receipts.length > 1 ? `photos (${e.receipts.length})` : 'photo'}</h4><div class="thumbs" data-gallery>${e.receipts.map((r, i) => zoomable(r, `Receipt ${i + 1} of ${e.receipts.length}: ${e.desc}`)).join('')}</div>` : ''}
     <h4 class="sub">Progress</h4><ul class="steps">${steps.join('')}</ul>${historyHtml(e)}
     <div class="drawer-actions">${actions.join('')}</div>`);
 }
@@ -86,7 +86,7 @@ function finForm(e) {
   ${row2(field('Amount (UGX)', inp('amount', { type: 'number', min: 1, inputmode: 'numeric', value: e?.amount ?? '', required: true })), field('Date', inp('date', { type: 'date', value: e?.date || today(), max: today(), required: true }), 'A past date is allowed. It will show as a late entry.'))}
   ${field('What was it for', inp('desc', { value: e?.desc || '', required: true, ph: 'Penicillin, 10 vials' }))}
   ${field('Transaction ID (recommended)', inp('txId', { value: e?.txId || '', ph: 'From the mobile money or bank message' }), 'This lets anyone match the record to the statement later.')}
-  ${e ? '' : fileIn('receipt', 'Photo of the receipt (optional)')}`;
+  ${fileIn('receipts', e ? 'Add more receipt photos (optional)' : 'Photos of the receipt (optional)', { hint: e ? 'Photos already on this record stay.' : undefined })}`;
 }
 function readFin(d) {
   const cat = d['cat_' + d.type] === '__new' ? (d['newcat_' + d.type] || '').trim() : d['cat_' + d.type];
@@ -96,9 +96,9 @@ Acts['fin.add'] = () => openModal({
   title: 'Add a money record', body: finForm(), submit: can('approve_finance') ? 'Save' : 'Send for checking',
   onSubmit: async (d, files) => {
     const v = readFin(d); if (!v.cat) { toast('Please name the new category.', 'bad'); return false; }
-    const receipt = files.receipt?.length ? await tryUpload('receipts', files.receipt.slice(0, 1)) : [];
-    if (receipt === null) return false;
-    return (await act('add_money', { p_kind: d.type, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_receipt: receipt[0] || null },
+    const receipts = await tryUpload('receipts', files.receipts || []);
+    if (receipts === null) return false;
+    return (await act('add_money', { p_kind: d.type, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_receipts: receipts },
       can('approve_finance') ? 'Saved.' : 'Sent to the owner for checking.')).ok || false;
   },
 });
@@ -108,11 +108,12 @@ Acts['fin.edit'] = d => {
   openModal({
     title: resubmit ? 'Fix and send again' : 'Edit money record', body: (resubmit ? `<div class="notice bad">${ico('alert', 18)}<span><b>${esc(nameOf(e.reviewedBy))} asked:</b> ${esc(e.reviewNote)}</span></div>` : '') + finForm(e) + lockNote(can('approve_finance') ? 'The old values stay in the change history.' : 'After your edit, the owner will check this record again.'),
     submit: resubmit ? 'Send again' : 'Save',
-    onSubmit: async f => {
+    onSubmit: async (f, files) => {
       const v = readFin(f); if (!v.cat) { toast('Please name the new category.', 'bad'); return false; }
-      const same = v.cat === e.cat && Math.round(v.amount) === e.amount && v.date === e.date && v.desc === e.desc && v.txId === e.txId;
+      const same = v.cat === e.cat && Math.round(v.amount) === e.amount && v.date === e.date && v.desc === e.desc && v.txId === e.txId && !files.receipts?.length;
       if (same) { toast(resubmit ? 'Fix what was asked before sending it again.' : 'Nothing changed.', resubmit ? 'bad' : ''); return resubmit ? false : undefined; }
-      return (await act('edit_money', { p_id: e.id, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_receipt: null },
+      const added = await tryUpload('receipts', files.receipts || []); if (added === null) return false;
+      return (await act('edit_money', { p_id: e.id, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_add_receipts: added },
         resubmit ? 'Sent again for checking.' : 'Saved. The change is recorded.')).ok || false;
     },
   });

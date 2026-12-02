@@ -62,7 +62,7 @@ reset role;
 
 select id as pay_id from public.payments limit 1 \gset
 select pg_temp.act(:'kato');
-select pg_temp.expect_error(format($$select public.confirm_payment(%L, 'x.jpg')$$, :'pay_id'), 'manager cannot confirm for a worker with a smartphone');
+select pg_temp.expect_error(format($$select public.confirm_payment(%L, array['payments/x.jpg'])$$, :'pay_id'), 'manager cannot confirm for a worker with a smartphone');
 reset role;
 select pg_temp.act('00000000-0000-0000-0000-000000000005');
 select public.confirm_payment((select id from public.payments limit 1));

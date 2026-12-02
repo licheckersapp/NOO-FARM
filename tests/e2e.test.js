@@ -36,7 +36,7 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
   const ev = (page, js) => page.evaluate(js);
   /* Fill and submit the open form, then wait until it closes (saved) or report the message shown. */
   async function submit(page, fields = {}, fileInputs = {}) {
-    for (const [name, file] of Object.entries(fileInputs)) { const h = await page.$(`#modal-form input[type=file][name=${name}]`); await h.uploadFile(file); }
+    for (const [name, file] of Object.entries(fileInputs)) { const h = await page.$(`#modal-form input[type=file][name=${name}]`); await h.uploadFile(...[].concat(file)); }
     await page.evaluate(f => {
       for (const [k, v] of Object.entries(f)) {
         const el = document.querySelector(`#modal-form [name="${k}"]`); if (!el) throw new Error('no field ' + k);
@@ -330,6 +330,25 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await p.click('[data-act="auth.retry"]');
     await p.waitForSelector('form[data-auth="details"]', { timeout: 15000 });
     await ctx.close();
+  });
+  await check('several photos at once: receipt pages, documents and chat', async () => {
+    await go(dad, 'money'); await ev(dad, "Acts['fin.add']()");
+    await submit(dad, { type: 'out', cat_out: 'Medicine', amount: 42000, date: await ev(dad, 'today()'), desc: 'Dewormer, three pages', txId: 'MPMULTI1' }, { receipts: ['/tmp/cow.png', '/tmp/cow.png', '/tmp/cow.png'] });
+    eq((await sql("select cardinality(receipt_paths) n from ledger where tx_id='MPMULTI1'"))[0].n, 3, 'three receipt photos on one record');
+    await ev(dad, "openFinance(S.ledger.find(e => e.txId === 'MPMULTI1').id)"); await wait(400);
+    await dad.click('.drawer .zoom'); await wait(300);
+    eq(await dad.$eval('.viewer-count', e => e.textContent), '1 / 3', 'viewer swipes through all three');
+    await dad.evaluate(() => Viewer.close()); await dad.evaluate(() => closeOverlay()); await wait(300);
+    await go(dad, 'library'); await ev(dad, "Acts['doc.add']()");
+    await submit(dad, { title: 'Fence repair', cat: 'Farm photos', note: '' }, { file: ['/tmp/cow.png', '/tmp/cow.png'] });
+    eq((await sql("select count(*)::int n from documents where title like 'Fence repair (_ of 2)'"))[0].n, 2, 'two files make two numbered documents');
+    const before = (await sql("select count(*)::int n from messages where image_path is not null"))[0].n;
+    await go(dad, 'chat'); await wait(300);
+    const f = await dad.$('#chat-file'); await f.uploadFile('/tmp/cow.png', '/tmp/cow.png');
+    await dad.$eval('#chat-input', el => { el.value = 'Two photos of the fence'; });
+    await ev(dad, "Acts['chat.send']()"); await wait(1500);
+    eq((await sql("select count(*)::int n from messages where image_path is not null"))[0].n - before, 2, 'two photos sent as two messages');
+    eq((await sql("select count(*)::int n from messages where body = 'Two photos of the fence' and image_path is not null"))[0].n, 1, 'the text goes with the first photo');
   });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');

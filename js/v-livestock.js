@@ -236,12 +236,10 @@ Acts['liv.sick.edit'] = d => {
 Acts['liv.photo'] = () => {
   const sec = sectionById(ui.section);
   openModal({
-    title: `Add a photo: ${sec.name}`, body: `${field('Title', inp('title', { value: `${sec.name}, ${fmtDay(today())}`, required: true }))}${fileIn('photo', 'Photo')}${field('Note (optional)', inp('note', { ph: 'All looking healthy' }))}`,
+    title: `Add photos: ${sec.name}`, body: `${field('Title', inp('title', { value: `${sec.name}, ${fmtDay(today())}`, required: true }))}${fileIn('photo', 'Photos')}${field('Note (optional)', inp('note', { ph: 'All looking healthy' }))}<p class="muted small">They also show in Photos and documents.</p>`,
     onSubmit: async (d, files) => {
-      const f = files.photo?.[0]; if (!f) { toast('Choose a photo.', 'bad'); return false; }
-      const paths = await tryUpload('docs', [f]); if (!paths) return false;
-      return (await act('add_document', { p_title: d.title, p_category: 'Farm photos', p_path: paths[0], p_mime: 'image/jpeg', p_section: sec.id, p_private: false, p_note: d.note },
-        'Photo added. It also shows in Photos and documents.')).ok || false;
+      if (!files.photo?.length) { toast('Choose a photo.', 'bad'); return false; }
+      return addDocuments(files.photo, { title: d.title, cat: 'Farm photos', section: sec.id, priv: false, note: d.note });
     },
   });
 };
