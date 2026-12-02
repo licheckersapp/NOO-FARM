@@ -18,7 +18,7 @@ Views.health = () => {
   const groups = [['Overdue', s => dueState(s) === 'overdue'], ['Next 3 days', s => dueState(s) === 'soon'], ['Later', s => dueState(s) === 'later']];
   const list = groups.map(([label, f]) => { const items = sorted.filter(f); return items.length ? `<h4 class="sub">${label}</h4><ul class="sched">${items.map(s => schedRow(s)).join('')}</ul>` : ''; }).join('');
 
-  return `${pageHead('Health calendar', 'Reminders go to the people ticked on each job. Workers without smartphones get an SMS.', can('add_records') ? btn(`${ico('plus', 16)} New health job`, 'health.add', {}, 'primary') : '')}
+  return `${pageHead('Health calendar', 'Reminders go to the people ticked on each job. Workers without smartphones get an SMS.', (can('add_records') ? btn(`${ico('plus', 16)} New health job`, 'health.add', {}, 'primary') : '') + dlButton('health'))}
   <div class="split"><section class="card"><div class="cal-head"><button class="icon-btn" data-act="cal.move" data-k="-1" aria-label="Previous month">${ico('chev', 18).replace('<svg', '<svg style="transform:scaleX(-1)"')}</button><h3>${esc(title)}</h3><button class="icon-btn" data-act="cal.move" data-k="1" aria-label="Next month">${ico('chev', 18)}</button></div>
   <div class="cal"><div class="cal-dow">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells.join('')}</div></div>
   <p class="legend"><i class="overdue"></i> Overdue <i class="soon"></i> Soon <i class="later"></i> Later <i class="done"></i> Done</p></section>

@@ -20,7 +20,7 @@ Views.livestock = () => {
   const healthyN = sum(sec.cats, healthyCount), sickN = sum(sec.cats, sickNow);
 
   const actions = can('add_records') ? `${btn(`${ico('plus', 16)} Daily report`, 'liv.report', {}, 'primary')}${btn('Record birth, death or sale', 'liv.event', {})}${btn('New section', 'liv.sec.add', {}, 'ghost')}` : '';
-  const head = pageHead('Livestock', 'Counts are worked out from recorded events, so nobody can type a wrong total.', actions);
+  const head = pageHead('Livestock', 'Counts are worked out from recorded events, so nobody can type a wrong total.', actions + dlButton(ui.livTab === 'sick' ? 'sick' : ui.livTab === 'reports' ? 'reports' : 'livestock'));
   const secChips = `<div class="chips sections">${S.sections.map(s => `<button class="chip big ${s.id === sec.id ? 'on' : ''}" data-act="liv.pick" data-k="${s.id}"><span>${s.icon}</span> ${esc(s.name)} <b>${showTotal(s)}</b></button>`).join('')}</div>`;
   const counter = c => (c.counted
     ? `<div class="counter"><small>${esc(c.name)}</small><b class="num">${catCount(c)}</b></div>`

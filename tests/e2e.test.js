@@ -411,6 +411,32 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await ev(kato, 'Outbox.flush()'); await wait(500);
     eq(await count(), 1, 'sending again changes nothing');
   });
+  await check('downloads: Excel, CSV, PDF page and a full backup', async () => {
+    await dad.evaluate(() => { window.__saved = []; window.saveBlob = (b, name) => { const rec = { name, size: b.size }; window.__saved.push(rec); b.slice(0, 2).text().then(t => { rec.head = t; }); }; });
+    await go(dad, 'money'); await act(dad, '[data-act="dl.open"][data-k="money"]'); await wait(200);
+    await submit(dad, { k: 'money', period: 'all', fmt: 'xlsx' }); await wait(500);
+    let s = await ev(dad, 'window.__saved.at(-1)');
+    eq(/^noo-farm-money-records-.*\.xlsx$/.test(s.name) && s.head === 'PK', true, 'money as an Excel file');
+    const xlsx = await dad.evaluate(async () => { const t = reportTable(reportByKey('money'), periodRange('all')); const b = makeXlsx([t]); return Array.from(new Uint8Array(await b.arrayBuffer())); });
+    require('fs').writeFileSync('/tmp/e2e-money.xlsx', Buffer.from(xlsx));
+    await act(dad, '[data-act="dl.open"][data-k="money"]'); await wait(200);
+    await submit(dad, { k: 'milk', period: 'all', fmt: 'csv' }); await wait(400);
+    s = await ev(dad, 'window.__saved.at(-1)'); eq(s.name.endsWith('.csv'), true, 'milk as CSV');
+    const pages = (await browser.pages()).length;
+    // the real print screen would block the test browser: note that it was asked for instead
+    await dad.evaluate(() => { const open = window.open; window.open = (...a) => { const w = open(...a); if (w) w.print = () => { w.__printed = true; }; window.__printWin = w; return w; }; });
+    await act(dad, '[data-act="dl.open"][data-k="money"]'); await wait(200);
+    await submit(dad, { k: 'money', period: 'all', fmt: 'pdf' }); await wait(1200);
+    eq((await browser.pages()).length, pages + 1, 'PDF opens a print page');
+    let pdfPage = null;
+    for (const pg of await browser.pages()) if (await pg.evaluate(() => !!document.querySelector('.noprint')).catch(() => false)) pdfPage = pg;
+    if (!pdfPage) throw new Error('print page not found');
+    eq(await pdfPage.evaluate(() => document.querySelectorAll('tbody tr').length > 0 && !!document.querySelector('tfoot')), true, 'the print page has the rows and the balance');
+    eq(await ev(dad, 'window.__printWin.__printed === true'), true, 'the print screen is opened for Save as PDF');
+    await pdfPage.close(); await dad.bringToFront();   // a page in the background cannot be photographed
+    await ev(dad, "Acts['dl.backup']()"); await wait(400);
+    s = await ev(dad, 'window.__saved.at(-1)'); eq(/backup.*\.xlsx$/.test(s.name) && s.size > 2000, true, 'full backup');
+  });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
     await fresh.evaluate(() => history.back()); await wait(350);
@@ -420,7 +446,7 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await fresh.browserContext().close();
   });
 
-  await dad.screenshot({ path: require('path').join(require('os').tmpdir(), 'e2e-owner.png') });
+  await dad.bringToFront(); await dad.screenshot({ path: require('path').join(require('os').tmpdir(), 'e2e-owner.png') });
   console.log(ok.join('\n')); console.log(bad.length ? bad.join('\n') : '\nAll steps passed.');
   console.log(errors.length ? 'PAGE ERRORS:\n' + [...new Set(errors)].join('\n') : 'No page errors.');
   await browser.close(); process.exit(bad.length || errors.length ? 1 : 0);

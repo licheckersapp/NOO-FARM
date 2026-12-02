@@ -3,7 +3,7 @@
 
 Views.production = () => {
   const body = ui.prodTab === 'milk' ? milkTab() : ui.prodTab === 'calc' ? calcTab() : landTab();
-  return `${pageHead('Production', 'What the farm makes, what it sells for, and what it could earn.')}${tabs([['milk', 'Milk and prices'], ['calc', 'Calculator'], ['land', 'Land and crops']], ui.prodTab, 'prod.tab')}<div class="panel">${body}</div>`;
+  return `${pageHead('Production', 'What the farm makes, what it sells for, and what it could earn.', dlButton('milk'))}${tabs([['milk', 'Milk and prices'], ['calc', 'Calculator'], ['land', 'Land and crops']], ui.prodTab, 'prod.tab')}<div class="panel">${body}</div>`;
 };
 Acts['prod.tab'] = d => { ui.prodTab = d.k; render(); };
 

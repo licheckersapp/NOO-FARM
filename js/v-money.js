@@ -26,7 +26,7 @@ Views.money = () => {
 
   const catStats = f.cat !== 'all' ? `<div class="card cat-stats"><h4>${esc(f.cat)}</h4><div class="trio">${['week', 'month', 'year'].map(p => `<div><small>${PERIODS.find(x => x[0] === p)[1]}</small><b class="num">${ugx(sum(S.ledger.filter(e => e.status === 'approved' && e.cat === f.cat && inPeriod(e.date, p)), e => e.amount))}</b></div>`).join('')}</div></div>` : '';
 
-  return `${pageHead('Money', 'Money in and money out. Every record is checked by the owner before it counts.', can('add_finance') ? btn(`${ico('plus', 16)} Add a record`, 'fin.add', {}, 'primary') : '')}
+  return `${pageHead('Money', 'Money in and money out. Every record is checked by the owner before it counts.', (can('add_finance') ? btn(`${ico('plus', 16)} Add a record`, 'fin.add', {}, 'primary') : '') + dlButton('money'))}
   ${can('approve_finance') && pendingAll ? `<div class="notice warn">${ico('alert', 18)}<span><b>${pendingAll}</b> ${plural(pendingAll, 'record is', 'records are')} waiting for your check.</span>${btn('Review now', 'fin.status', { k: 'pending' }, 'sm')}</div>` : ''}
   <div class="filters">${tabs(PERIODS, f.period, 'fin.period')}${tabs([['all', 'All'], ['in', 'Money in'], ['out', 'Money out']], f.type, 'fin.type')}</div>
   <div class="grid3"><div class="card stat"><small>Money in</small><b class="num pos">${ugx(t.inn)}</b></div><div class="card stat"><small>Money out</small><b class="num">${ugx(t.out)}</b></div><div class="card stat"><small>Balance</small><b class="num ${t.bal < 0 ? 'neg' : 'pos'}">${ugx(t.bal)}</b>${waiting ? `<em>+ ${waiting} waiting for check, not counted</em>` : ''}</div></div>

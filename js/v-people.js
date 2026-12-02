@@ -25,7 +25,7 @@ Views.people = () => {
   if (can('manage_access')) items.push(['access', 'Roles and access']);
   if (!items.some(i => i[0] === ui.peopleTab)) ui.peopleTab = 'team';
   const body = ui.peopleTab === 'team' ? teamTab() : ui.peopleTab === 'pay' ? payTab() : accessTab();
-  return `${pageHead('People', 'Everyone who works on the farm, what they are paid, and what they can do in the app.', can('manage_people') && ui.peopleTab === 'team' ? btn(`${ico('plus', 16)} Add a person`, 'ppl.add', {}, 'primary') : can('pay_workers') && ui.peopleTab === 'pay' ? btn(`${ico('plus', 16)} Record a payment`, 'pay.add', {}, 'primary') : '')}${tabs(items, ui.peopleTab, 'ppl.tab')}<div class="panel">${body}</div>`;
+  return `${pageHead('People', 'Everyone who works on the farm, what they are paid, and what they can do in the app.', (can('manage_people') && ui.peopleTab === 'team' ? btn(`${ico('plus', 16)} Add a person`, 'ppl.add', {}, 'primary') : can('pay_workers') && ui.peopleTab === 'pay' ? btn(`${ico('plus', 16)} Record a payment`, 'pay.add', {}, 'primary') : '') + (ui.peopleTab === 'pay' ? dlButton('payments') : ui.peopleTab === 'team' ? dlButton('people') : ''))}${tabs(items, ui.peopleTab, 'ppl.tab')}<div class="panel">${body}</div>`;
 };
 Acts['ppl.tab'] = d => { ui.peopleTab = d.k; render(); };
 

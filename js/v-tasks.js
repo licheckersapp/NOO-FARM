@@ -8,7 +8,7 @@ Views.tasks = () => {
   const base = S.tasks.filter(t => scope === 'all' || t.assignee === m.id);
   const col = key => base.filter(t => (key === 'todo' ? t.status === 'todo' : t.status === key)).sort((a, b) => (key === 'done' ? (b.verifiedAt || '').localeCompare(a.verifiedAt || '') : a.due.localeCompare(b.due)));
   const cols = TASK_COLUMNS.map(([k, label]) => { const items = col(k).slice(0, k === 'done' ? 8 : 99); return `<section class="kcol"><h3>${label} <span class="count">${col(k).length}</span></h3>${items.length ? items.map(taskCard).join('') : '<p class="muted small pad">Nothing here.</p>'}</section>`; }).join('');
-  return `${pageHead('Jobs', 'Give a job, get photo proof, then confirm it. Someone other than the person who sent the photo must confirm it.', can('assign_tasks') ? btn(`${ico('plus', 16)} New job`, 'task.add', {}, 'primary') : '')}
+  return `${pageHead('Jobs', 'Give a job, get photo proof, then confirm it. Someone other than the person who sent the photo must confirm it.', (can('assign_tasks') ? btn(`${ico('plus', 16)} New job`, 'task.add', {}, 'primary') : '') + dlButton('tasks'))}
   <div class="filters">${worker ? '' : tabs([['all', 'Everyone'], ['mine', 'Mine']], scope, 'task.scope')}${base.some(canPickTask) ? pickButton('tasks') : ''}</div><div class="kan">${cols}</div>
   ${pickBar('tasks', base.filter(canPickTask).map(t => t.id), taskPickActions())}`;
 };

@@ -32,6 +32,10 @@ Views.settings = () => {
     <p class="muted small">Makes all writing and buttons bigger on this device only.</p>
     <div class="seg" role="radiogroup" aria-label="Text size">${TEXT_SIZES.map(([k, label]) => `<button role="radio" aria-checked="${k === size}" class="${k === size ? 'on' : ''}" data-act="set.text" data-k="${k}">${label}</button>`).join('')}</div></section>
 
+  <section class="card"><h3>Downloads and backup</h3>
+    <p class="muted small">Download any records as Excel, PDF or CSV for a period. The backup is everything you may see, one sheet per list, in one Excel file: keep it somewhere safe.</p>
+    <div class="card-actions">${btn(`${ico('download', 16)} Download records`, 'dl.open', {}, 'ghost')}${btn(`${ico('download', 16)} Full backup (Excel)`, 'dl.backup', {}, 'ghost')}</div></section>
+
   <section class="card"><h3>This device</h3>
     <dl class="facts"><dt>App</dt><dd id="app-version">…</dd><dt>Installed</dt><dd>${Install.installed() ? 'Yes, opened from the home screen' : 'No, running in the browser'}</dd></dl>
     <div class="card-actions">${Install.installed() ? '' : btn(`${ico('phone', 16)} Install app`, 'install.go', {}, 'ghost')}${btn(`${ico('check', 16)} Check for updates`, 'set.update', {}, 'ghost')}</div></section>

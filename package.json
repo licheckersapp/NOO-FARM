@@ -5,7 +5,8 @@
   "description": "NOO Farm: livestock, milk, money, workers and jobs in one installable app.",
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
-    "test:e2e": "node tests/e2e.test.js"
+    "test:e2e": "node tests/e2e.test.js",
+    "check": "node tests/check-scripts.js"
   },
   "devDependencies": {
     "pg": "^8.13.0",
