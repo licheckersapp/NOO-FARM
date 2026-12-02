@@ -96,7 +96,7 @@ function finForm(e) {
   const type = e?.type || 'out';
   const catSel = (t, val) => `<div data-for="${t}" ${type === t ? '' : 'hidden'}>${field('Category', sel('cat_' + t, [...allCats(t), ['__new', '+ New category…']], val, { change: undefined }).replace('<select', `<select data-other="nc-${t}"`))}<div id="nc-${t}" hidden>${field('Name of the new category', inp('newcat_' + t, { ph: 'For example: Water, Insurance' }))}</div></div>`;
   return `${e ? '' : `<div class="radios typed"><label><input type="radio" name="type" value="out" checked> Money out</label><label><input type="radio" name="type" value="in"> Money in</label></div>`}
-  ${e ? `<input type="hidden" name="type" value="${e.type}">` : ''}${catSel('out', e?.type === 'out' ? e.cat : 'Medicine')}${catSel('in', e?.type === 'in' ? e.cat : 'Milk')}
+  ${e ? `<input type="hidden" name="type" value="${e.type}">` : reuseChips()}${catSel('out', e?.type === 'out' ? e.cat : Last.get('cat_out') || 'Medicine')}${catSel('in', e?.type === 'in' ? e.cat : Last.get('cat_in') || 'Milk')}
   ${row2(field('Amount (UGX)', inp('amount', { type: 'number', min: 1, inputmode: 'numeric', value: e?.amount ?? '', required: true })), field('Date', inp('date', { type: 'date', value: e?.date || today(), max: today(), required: true }), 'A past date is allowed. It will show as a late entry.'))}
   ${field('What was it for', inp('desc', { value: e?.desc || '', required: true, ph: 'Penicillin, 10 vials' }))}
   ${field('Transaction ID (recommended)', inp('txId', { value: e?.txId || '', ph: 'From the mobile money or bank message' }), 'This lets anyone match the record to the statement later.')}
@@ -110,6 +110,7 @@ Acts['fin.add'] = () => openModal({
   title: 'Add a money record', body: finForm(), submit: can('approve_finance') ? 'Save' : 'Send for checking',
   onSubmit: async (d, files) => {
     const v = readFin(d); if (!v.cat) { toast('Please name the new category.', 'bad'); return false; }
+    Last.set(`cat_${d.type}`, v.cat);   // next time the form starts on this category
     return (await record('add_money', { p_kind: d.type, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId }, {
       files: { p_receipts: { area: 'receipts', list: files.receipts || [] } },
       label: `Money ${d.type === 'in' ? 'in' : 'out'}: ${ugx(Math.round(v.amount))} for ${v.cat}`,

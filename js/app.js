@@ -55,7 +55,7 @@ function buildShell() {
     <button class="outbox-chip" id="outbox-chip" data-act="outbox.open" hidden></button>
     <button class="icon-btn bell" data-act="app.bell" aria-label="Notifications">${ico('bell')}<b class="pip" id="bell-pip" hidden></b></button>
     <button class="me-chip" data-act="app.me" aria-label="Account">${avatar(m.id, 34)}</button></header>
-  <div id="offline-bar" class="offline-bar" role="status" hidden></div><main id="main" tabindex="-1"></main></div><nav class="bottom-tabs" id="tabs" aria-label="Quick"></nav></div>`;
+  <div id="offline-bar" class="offline-bar" role="status" hidden></div><main id="main" tabindex="-1"></main></div><div id="fab-slot"></div><nav class="bottom-tabs" id="tabs" aria-label="Quick"></nav></div>`;
 }
 function updateChrome() {
   $('#nav').innerHTML = navItems().map(([id, label, icon]) => { const n = navBadge(id); return `<button class="nav-item ${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}" ${ui.view === id ? 'aria-current="page"' : ''}>${ico(icon)}<span>${esc(label)}</span>${n ? `<b class="pip">${n}</b>` : ''}</button>`; }).join('');
@@ -63,6 +63,7 @@ function updateChrome() {
   const unreadN = S.notes.filter(n => n.to === S.meId && !n.read).length;
   const pip = $('#bell-pip'); pip.hidden = !unreadN; pip.textContent = unreadN;
   /* No signal: say so, and say what still works. Entries kept on the phone show as a count to tap. */
+  $('#fab-slot').innerHTML = ui.view === 'chat' || ui.pick ? '' : quickFab();   // the + button: not over the chat box or the select bar
   const waiting = Outbox.count(), chip = $('#outbox-chip'), bar = $('#offline-bar');
   chip.hidden = !waiting;
   chip.className = `outbox-chip ${Outbox.problems() ? 'bad' : ''}`;

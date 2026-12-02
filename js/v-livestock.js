@@ -243,10 +243,12 @@ Acts['liv.photo'] = () => {
 };
 
 /* ----- daily report (the paper form) ----- */
+/* The section's most recent report: a new report starts with the same feeding. */
+const lastReport = secId => S.reports.filter(x => x.sec === secId).sort((a, b) => b.date.localeCompare(a.date))[0];
 function reportForm(sec, r) {
   const c = r?.checks || { kraal: true, clean: true, calves: true, feed: true };
   return `<p class="muted small">Today’s counts are filled in for you: <b>${sectionTotal(sec)} ${esc(sec.name.toLowerCase())}</b>. Births, deaths and sales are recorded as events so the total is always right.</p>
-  ${row2(r ? field('Date', `<p class="static">${esc(fmtLong(r.date))}</p>`) : field('Date', inp('date', { type: 'date', value: today(), max: today(), required: true })), field('Pasture / feeding', sel('pasture', ['Pasture available', 'Hay or concentrate fed', 'Zero grazing', 'No feed available'], r?.pasture)))}
+  ${row2(r ? field('Date', `<p class="static">${esc(fmtLong(r.date))}</p>`) : field('Date', inp('date', { type: 'date', value: today(), max: today(), required: true })), field('Pasture / feeding', sel('pasture', ['Pasture available', 'Hay or concentrate fed', 'Zero grazing', 'No feed available'], r?.pasture || lastReport(sec.id)?.pasture)))}
   ${r ? '' : row2(field('Births today: males', inp('bm', { type: 'number', min: 0, value: 0 })), field('Births today: females', inp('bf', { type: 'number', min: 0, value: 0 })))}
   <fieldset class="checks"><legend>Done today</legend>${check('kraal', 'Kraal swept', c.kraal)}${check('clean', 'Cleanliness', c.clean)}${check('calves', 'Calf check', c.calves)}${check('feed', 'Feed-out hours kept', c.feed)}${check('water', 'Water available', r ? r.water : true)}</fieldset>
   ${field('Treatment given', area('treatments', r?.treatments || '', { rows: 3, ph: 'Which animal, which medicine, for what.' }))}${field('Comments', area('comments', r?.comments || '', { rows: 3, ph: 'Anything the owner should know.' }))}

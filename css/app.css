@@ -448,3 +448,14 @@ tr.picked td{background:#e8f0e9} .unpickable{opacity:.55}
 .outbox{list-style:none;padding:0;margin:12px 0} .outbox li{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .outbox .notice{margin-top:8px}
 .msg.waiting .bubble{opacity:.7;border:1px dashed var(--muted)} .msg.waiting .meta{color:var(--warn)}
+/* quick entry */
+.fab{position:fixed;right:22px;bottom:24px;z-index:28;width:58px;height:58px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.fab:hover{filter:brightness(1.05)} .fab:active{transform:scale(.96)}
+@media (max-width:900px){.fab{bottom:calc(86px + env(safe-area-inset-bottom));right:16px}}
+.quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.quick-item{display:grid;gap:4px;justify-items:start;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:16px;padding:14px;min-height:96px}
+.quick-item:hover{border-color:var(--base-2)} .q-ico{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--ok-bg);color:var(--base)}
+.reuse{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px} .reuse .chip{font-size:13px}
+.milk-week{display:grid;gap:6px} .mw-row{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr;gap:8px;align-items:center}
+.mw-head{font-weight:600;font-size:13px;color:var(--muted)} .mw-row.done{color:var(--muted);font-size:14px;padding:6px 0}
+.mw-row input{width:100%;min-width:0}

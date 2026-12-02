@@ -142,7 +142,8 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await go(kato, 'production', "ui.prodTab='milk'"); await ev(kato, "Acts['milk.add']()");
     await submit(kato, { am: 16, pm: 14, cows: 12 });
     await ev(kato, "Acts['milk.add']()");
-    let refused = false; try { await submit(kato, { am: 1, pm: 1, cows: 1 }); } catch { refused = true; }
+    const day1 = await ev(kato, 'S.milk[0]?.date');
+    let refused = false; try { await submit(kato, { date: day1, am: 1, pm: 1, cows: 1 }); } catch { refused = true; }   // the same day again
     eq(refused, true, 'duplicate refused'); await ev(kato, 'closeOverlay()');
   });
   await check('manager adds a medicine expense: waits for the owner', async () => {
@@ -436,6 +437,28 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await pdfPage.close(); await dad.bringToFront();   // a page in the background cannot be photographed
     await ev(dad, "Acts['dl.backup']()"); await wait(400);
     s = await ev(dad, 'window.__saved.at(-1)'); eq(/backup.*\.xlsx$/.test(s.name) && s.size > 2000, true, 'full backup');
+  });
+  await check('quick entry: + button, use again, smart milk day, several days of milk', async () => {
+    await go(kato, 'home'); await wait(200);
+    eq(await kato.$('.fab') !== null, true, 'the + button shows');
+    await act(kato, '.fab'); await wait(200);
+    eq(await kato.$$eval('.quick-item', x => x.length) >= 4, true, 'common entries offered');
+    await act(kato, '[data-act="quick.go"][data-k="money"]'); await wait(300);
+    eq(await kato.$$eval('#modal-form [data-act="fin.reuse"]', x => x.length) >= 1, true, 'recent records offered to use again');
+    await act(kato, '#modal-form [data-act="fin.reuse"]'); await wait(200);
+    eq(await kato.evaluate(() => { const f = document.querySelector('#modal-form'); return f.amount.value !== '' && f.desc.value !== '' && f.txId.value === ''; }), true, 'use again copies everything but the transaction ID');
+    await kato.evaluate(() => closeOverlay());
+    // milk: the form starts on the first day without a record
+    const have = await ev(kato, 'S.milk.map(m => m.date)');
+    await ev(kato, "Acts['milk.add']()"); await wait(200);
+    const day = await kato.$eval('#modal-form [name=date]', e => e.value);
+    eq(have.includes(day), false, 'the milk form starts on a day with no record');
+    await kato.evaluate(() => closeOverlay());
+    await ev(kato, "Acts['milk.week']()"); await wait(200);
+    const open = await kato.$$eval('#modal-form input[name^="am_"]', x => x.map(i => i.name.slice(3)));
+    const two = open.slice(0, 2);
+    await submit(kato, Object.fromEntries(two.flatMap(d => [[`am_${d}`, 20], [`pm_${d}`, 15]])));
+    eq((await sql("select count(*)::int n from milk_records where record_date = any($1::date[]) and am = 20 and pm = 15", [two]))[0].n, 2, 'two days of milk saved from one sheet');
   });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
