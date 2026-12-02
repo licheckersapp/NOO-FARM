@@ -61,6 +61,6 @@ Acts['health.done'] = d => {
   openModal({
     title: `Mark done: ${s.name}`, submit: 'Mark done',
     body: `${field('Date it was done', inp('on', { type: 'date', value: today(), max: today(), required: true }), `The next date will be ${s.every} days after this.`)}${field('Note (optional)', area('note', '', { rows: 2, ph: 'Dose, batch number, anything unusual.' }))}`,
-    onSubmit: async f => (await act('mark_health_done', { p_id: s.id, p_done_on: f.on, p_note: f.note }, 'Marked done. Next date set.')).ok || false,
+    onSubmit: async f => (await record('mark_health_done', { p_id: s.id, p_done_on: f.on, p_note: f.note }, { label: `${s.name} done on ${fmtDay(f.on)}`, ok: 'Marked done. Next date set.' })).ok || false,
   });
 };

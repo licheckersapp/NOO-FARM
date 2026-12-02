@@ -74,16 +74,17 @@ Acts['doc.add'] = () => openModal({
 });
 /* One document per file. With several files the titles are numbered so each stays easy to find. */
 async function addDocuments(list, { title, cat, section, priv, note }) {
-  const paths = await tryUpload('docs', list); if (!paths) return false;
-  let saved = 0;
+  let saved = 0, queued = 0;
   for (const [i, f] of list.entries()) {
-    const { error } = await sb.rpc('add_document', { p_title: list.length > 1 ? `${title.trim()} (${i + 1} of ${list.length})` : title, p_category: cat, p_path: paths[i],
-      p_mime: f.type.startsWith('image/') ? 'image/jpeg' : f.type, p_section: section, p_private: priv, p_note: note });
-    if (error) { toast(`${saved} of ${list.length} saved. ${plainError(error)}`, 'bad'); await reload(); return false; }
-    saved++;
+    const name = list.length > 1 ? `${title.trim()} (${i + 1} of ${list.length})` : title;
+    const r = await record('add_document', { p_title: name, p_category: cat, p_mime: f.type.startsWith('image/') ? 'image/jpeg' : f.type, p_section: section, p_private: priv, p_note: note },
+      { files: { p_path: { area: 'docs', list: [f], one: true } }, label: `File: ${name}`, quiet: true });
+    if (!r.ok) { if (saved + queued) { await reload(); toast(`${saved + queued} of ${list.length} kept; the rest were not.`, 'bad'); } return false; }
+    r.queued ? queued++ : saved++;
   }
   await reload();
-  toast(saved > 1 ? `${saved} files uploaded.` : 'Uploaded.', 'ok');
+  if (queued) toast(`No signal. ${queued} ${plural(queued, 'file is', 'files are')} kept on this phone and will upload when you are back online.`, 'ok');
+  else toast(saved > 1 ? `${saved} files uploaded.` : 'Uploaded.', 'ok');
   return true;
 }
 Acts['doc.edit'] = d => {

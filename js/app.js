@@ -52,15 +52,24 @@ function buildShell() {
   <div class="main-wrap"><header class="topbar"><button class="icon-btn menu" data-act="app.more" aria-label="Menu">${ico('menu')}</button>
     <div class="search"><span class="s-ico">${ico('search', 18)}</span><input id="search-input" type="search" placeholder="Search animals, money, people, jobs…  ( / )" autocomplete="off" aria-label="Search everything"><div id="search-pop" class="search-pop" hidden></div></div>
     <button class="icon-btn s-toggle" data-act="search.open" aria-label="Search">${ico('search')}</button>
+    <button class="outbox-chip" id="outbox-chip" data-act="outbox.open" hidden></button>
     <button class="icon-btn bell" data-act="app.bell" aria-label="Notifications">${ico('bell')}<b class="pip" id="bell-pip" hidden></b></button>
     <button class="me-chip" data-act="app.me" aria-label="Account">${avatar(m.id, 34)}</button></header>
-  <main id="main" tabindex="-1"></main></div><nav class="bottom-tabs" id="tabs" aria-label="Quick"></nav></div>`;
+  <div id="offline-bar" class="offline-bar" role="status" hidden></div><main id="main" tabindex="-1"></main></div><nav class="bottom-tabs" id="tabs" aria-label="Quick"></nav></div>`;
 }
 function updateChrome() {
   $('#nav').innerHTML = navItems().map(([id, label, icon]) => { const n = navBadge(id); return `<button class="nav-item ${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}" ${ui.view === id ? 'aria-current="page"' : ''}>${ico(icon)}<span>${esc(label)}</span>${n ? `<b class="pip">${n}</b>` : ''}</button>`; }).join('');
   $('#tabs').innerHTML = TABS.filter(allowed).map(id => { const n = NAV.find(x => x[0] === id); const c = navBadge(id); return `<button class="${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}">${ico(n[2], 22)}<span>${esc(n[1].split(' ')[0])}</span>${c ? `<b class="pip">${c}</b>` : ''}</button>`; }).join('') + `<button class="${TABS.includes(ui.view) ? '' : 'on'}" data-act="app.more">${ico('more', 22)}<span>More</span></button>`;
   const unreadN = S.notes.filter(n => n.to === S.meId && !n.read).length;
   const pip = $('#bell-pip'); pip.hidden = !unreadN; pip.textContent = unreadN;
+  /* No signal: say so, and say what still works. Entries kept on the phone show as a count to tap. */
+  const waiting = Outbox.count(), chip = $('#outbox-chip'), bar = $('#offline-bar');
+  chip.hidden = !waiting;
+  chip.className = `outbox-chip ${Outbox.problems() ? 'bad' : ''}`;
+  chip.innerHTML = `${ico('clock', 16)}<span>${waiting} to send</span>`;
+  chip.setAttribute('aria-label', `${waiting} ${plural(waiting, 'entry', 'entries')} waiting to send`);
+  bar.hidden = !ui.offline;
+  bar.innerHTML = `${ico('alert', 16)}<span><b>No signal.</b> ${S.loadedAt ? `Showing the farm as it was at ${esc(fmtStamp(S.loadedAt))}. ` : ''}New entries are kept on this phone and sent when you are back online.</span>`;
 }
 function render() {
   if (!ui.authed) { renderLogin(); return; }
@@ -78,7 +87,14 @@ function render() {
 
 const installItem = () => (Install.installed() ? '' : `<li><button data-act="install.go">${ico('phone')}<span>Install app on this device</span></button></li>`);
 Acts['app.more'] = () => openDrawer('Menu', `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}${installItem()}</ul>`);
-Acts['app.signout'] = async () => { closeOverlay(); await sb.auth.signOut(); };
+Acts['app.signout'] = () => {
+  const n = Outbox.count();
+  if (!n) { closeOverlay(); signOut(); return; }
+  confirmBox({ title: `${n} ${plural(n, 'entry', 'entries')} not sent yet`, text: 'They stay on this phone and are sent the next time you sign in here. Sign out anyway?', confirm: 'Sign out',
+    onYes: async () => { closeOverlay(); await signOut(); return true; } });
+};
+/* The saved copy of the farm leaves the phone with the person. */
+async function signOut() { await Snapshot.clear(); await sb.auth.signOut(); }
 Acts['app.me'] = () => {
   const m = me();
   openDrawer(m.name, `<p>${badge(ROLES[m.role].label, isTop(m.role) ? 'acc' : 'mute')}</p><p class="muted">${esc(ROLES[m.role].blurb)}</p><dl class="facts"><dt>Email</dt><dd>${esc(m.email)}</dd><dt>Phone</dt><dd>${esc(m.phone || '—')}</dd></dl>
@@ -264,10 +280,13 @@ async function enter(session) {
   entering = (async () => {
     ui.auth = { step: 'loading' }; renderLogin();
     try {
-      S = await loadAll(session.user.id); PERMS = S.permList;
+      S = await loadAll(session.user.id); PERMS = S.permList; ui.offline = false;
     } catch (err) {
-      ui.auth = { step: 'error', error: plainError(err) }; renderLogin(); return;
+      const copy = isNetworkError(err) ? await Snapshot.get(session.user.id) : null;
+      if (!copy) { ui.auth = { step: 'error', error: isNetworkError(err) ? 'No signal, and this phone has no saved copy of the farm yet. Open the app once with a signal.' : plainError(err) }; renderLogin(); return; }
+      S = shape(copy.raw); S.loadedAt = copy.at; PERMS = S.permList; ui.offline = true;
     }
+    await Outbox.load();
     const m = me();
     if (!m || m.status !== 'active') {
       const ask = S.joinRequests.find(r => r.id === session.user.id);   // signed in without an invite: their own request
@@ -279,7 +298,7 @@ async function enter(session) {
     ui.authed = true; ui.view = asked && allowed(asked) ? asked : 'home'; ui.auth = { step: 'choose' };
     AppHistory.start(ui.view);
     $('#app').innerHTML = ''; render();
-    markDelivered(); startLive();
+    markDelivered(); startLive(); Outbox.flush();
     setTimeout(() => Install.showCard(), 2500);   // after the home screen has settled, never on top of sign-in
   })().finally(() => { entering = null; });
   return entering;

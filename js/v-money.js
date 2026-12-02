@@ -110,10 +110,10 @@ Acts['fin.add'] = () => openModal({
   title: 'Add a money record', body: finForm(), submit: can('approve_finance') ? 'Save' : 'Send for checking',
   onSubmit: async (d, files) => {
     const v = readFin(d); if (!v.cat) { toast('Please name the new category.', 'bad'); return false; }
-    const receipts = await tryUpload('receipts', files.receipts || []);
-    if (receipts === null) return false;
-    return (await act('add_money', { p_kind: d.type, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId, p_receipts: receipts },
-      can('approve_finance') ? 'Saved.' : 'Sent to the owner for checking.')).ok || false;
+    return (await record('add_money', { p_kind: d.type, p_category: v.cat, p_amount: Math.round(v.amount), p_date: v.date, p_desc: v.desc, p_tx: v.txId }, {
+      files: { p_receipts: { area: 'receipts', list: files.receipts || [] } },
+      label: `Money ${d.type === 'in' ? 'in' : 'out'}: ${ugx(Math.round(v.amount))} for ${v.cat}`,
+      ok: can('approve_finance') ? 'Saved.' : 'Sent to the owner for checking.' })).ok || false;
   },
 });
 Acts['fin.edit'] = d => {

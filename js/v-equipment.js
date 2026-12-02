@@ -42,12 +42,12 @@ Acts['inv.edit'] = d => {
 Acts['inv.issue'] = d => {
   const i = S.inventory.find(x => x.id === d.id);
   openModal({ title: `Give ${i.name} to someone`, submit: 'Give', body: `${field('Who', sel('user', activeUsers().filter(u => u.role !== 'developer').map(u => [u.id, u.name])))}${field(`How many (${i.unit})`, inp('qty', { type: 'number', min: 1, value: 1, required: true }))}${field('Note', inp('note', { ph: 'For slashing the north pasture' }))}`,
-    onSubmit: async f => (await act('issue_item', { p_id: i.id, p_person: f.user, p_qty: num(f.qty), p_note: f.note }, 'Recorded.')).ok || false });
+    onSubmit: async f => (await record('issue_item', { p_id: i.id, p_person: f.user, p_qty: num(f.qty), p_note: f.note }, { label: `Gave ${num(f.qty)} ${i.unit} of ${i.name} to ${nameOf(f.user)}`, ok: 'Recorded.' })).ok || false });
 };
 Acts['inv.return'] = async d => {
   const item = S.inventory.find(i => i.issued.some(x => x.id === d.id));
-  const r = await act('return_item', { p_issue: d.id }, 'Marked as returned.');
-  if (r.ok && item) openItem(item.id);
+  const r = await record('return_item', { p_issue: d.id }, { label: `Returned: ${item?.name || 'an item'}`, ok: 'Marked as returned.' });
+  if (r.ok && !r.queued && item) openItem(item.id);
 };
 
 /* A stock count: type what you see, the app compares it with what should be there. */

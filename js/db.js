@@ -48,7 +48,7 @@ const mapEdits = list => (list || []).map(e => ({ ts: e.at, by: e.by, changes: (
 
 /* Turn database rows into the shapes the screens use. */
 function shape(raw) {
-  const out = { meId: raw.meId, settings: raw.settings };
+  const out = { meId: raw.meId, settings: raw.settings, loadedAt: raw.loadedAt };
   out.permList = raw.permissions.sort((a, b) => a.sort - b.sort).map(p => ({ k: p.key, g: p.grp, label: p.label, hint: p.hint, locked: p.locked_roles, mgr: p.manager_default, wkr: p.worker_default }));
   const overrides = {};
   raw.user_perms.forEach(r => { (overrides[r.user_id] ||= {})[r.perm] = r.allowed; });
@@ -159,9 +159,10 @@ const PHOTO_PATHS = raw => [
 async function loadAll(meId) {
   const results = await Promise.all(LOAD.map(([t, cols, order]) => selectAll(t, cols || '*', order || null)));
   const raw = Object.fromEntries(LOAD.map(([t], i) => [t, results[i]]));
-  raw.meId = meId;
+  raw.meId = meId; raw.loadedAt = new Date().toISOString();
   raw.settings = raw.farm_settings[0] || { farm_name: 'NOO Farm', approval_limit: null };
   await signPaths(PHOTO_PATHS(raw));
+  if (raw.profiles.some(p => p.id === meId && p.status === 'active')) Snapshot.save(meId, raw);   // members only: opens the app with no signal
   return shape(raw);
 }
 
@@ -170,7 +171,10 @@ let reloadTimer = null, reloading = null;
 async function reload() {
   if (!S?.meId) return;
   if (reloading) { await reloading; }
-  reloading = loadAll(S.meId).then(next => { S = next; PERMS = S.permList; }).catch(err => toast(`Could not refresh: ${err.message}`, 'bad')).finally(() => { reloading = null; });
+  reloading = loadAll(S.meId)
+    .then(next => { S = next; PERMS = S.permList; if (ui.offline) { ui.offline = false; if (ui.authed) updateChrome(); } })
+    .catch(err => { if (isNetworkError(err)) { ui.offline = true; if (ui.authed) updateChrome(); } else toast(`Could not refresh: ${err.message}`, 'bad'); })
+    .finally(() => { reloading = null; });
   await reloading;
 }
 function reloadSoon() {

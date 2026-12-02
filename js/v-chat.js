@@ -78,13 +78,17 @@ Views.chat = () => {
   const tabBtn = (k, label, n) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" data-act="chat.tab" data-k="${k}">${label}${n ? ` <b class="pip">${n}</b>` : ''}</button>`;
   let body = '', lastDay = '';
   msgs.forEach(x => { const d = isoDay(x.ts); if (d !== lastDay) { body += `<div class="day"><span>${esc(dayLabel(x.ts))}</span></div>`; lastDay = d; } body += msgHtml(x, cur.dm); });
+  /* Messages kept on this phone with no signal show at the end, marked as waiting. */
+  const waiting = Outbox.list().filter(i => i.fn === 'send_message' && i.args.p_channel === cur.id);
+  body += waiting.map(i => `<div class="msg mine waiting">${avatar(S.meId, 32)}<div class="bubble-wrap"><div class="bubble">${i.args.p_body ? `<p>${mentionHtml(i.args.p_body)}</p>` : ''}${i.files.p_image?.list.length ? `<p class="muted small">${ico('camera', 14)} Photo</p>` : ''}</div>
+    <small class="meta">${ico('clock', 13)} ${i.problem ? `Not sent: ${esc(i.problem)}` : 'Waiting for signal'}</small></div></div>`).join('');
   const replyTo = st.reply && S.messages.find(m => m.id === st.reply && m.ch === cur.id);
   if (!replyTo) st.reply = null;
   const reply = replyTo ? `<div class="reply-bar">${ico('reply', 16)}<span class="grow"><b>Replying to ${esc(replyTo.by === S.meId ? 'yourself' : firstName(replyTo.by))}</b><small class="muted">${esc(snippet(replyTo))}</small></span><button class="icon-btn sm" data-act="chat.reply.cancel" aria-label="Cancel reply">${ico('x', 16)}</button></div>` : '';
   return `${pageHead('Chat', 'General chats for the whole farm, private chats for one person. Reply, react, and see when your message is read.')}
   <div class="chat ${st.pane === 'thread' ? 'show-thread' : ''}"><aside class="chat-list"><div class="seg chat-tabs" role="tablist">${tabBtn('general', 'General', totalUnread(false))}${tabBtn('private', 'Private', totalUnread(true))}</div>${tab === 'private' ? '<input type="search" id="chat-find" class="chat-find" placeholder="Find a person" aria-label="Find a person">' : ''}<div class="ch-list" role="list">${shown.map(row).join('')}</div></aside>
   <section class="chat-main"><header><button class="icon-btn back" data-act="chat.back" aria-label="Back to all chats">${ico('chev', 20)}</button><span class="grow head-text"><b>${cur.dm ? '' : '# '}${esc(cur.name)}</b><span class="muted small">${cur.dm ? `${ico('lock', 12)} Only you and ${esc(cur.name.split(' ')[0])} can read this` : esc(cur.about)}</span></span></header>
-  <div class="msgs" id="msgs">${msgs.length ? body : empty('No messages yet', 'Say hello.')}</div>
+  <div class="msgs" id="msgs">${body || empty('No messages yet', 'Say hello.')}</div>
   <div class="composer-wrap">${reply}<div class="composer"><div id="mention-pop" class="mention-pop" hidden></div><label class="icon-btn attach" aria-label="Attach photos">${ico('camera', 20)}<input type="file" id="chat-file" accept="image/*" multiple hidden></label><textarea id="chat-input" rows="1" placeholder="Write a message. Type @ to mention someone." aria-label="Message">${esc(st.drafts[cur.id] || '')}</textarea>${btn(ico('send', 18), 'chat.send', {}, 'primary icon-send')}</div><small id="attach-note" class="muted attach-note" hidden></small></div></section></div>`;
 };
 
@@ -129,14 +133,17 @@ Acts['chat.send'] = async () => {
   const st = chatStore(), ch = st.ch, reply = st.reply && S.messages.find(m => m.id === st.reply && m.ch === ch);
   sending = true;
   try {
-    const paths = await tryUpload('chat', files);
-    if (paths === null) return;
-    /* Like other chat apps: each photo is its own message, and the text and reply go with the first one. */
-    const sends = paths.length ? paths.map((p, i) => ({ body: i ? '' : text, image: p, reply: i ? null : reply?.id || null })) : [{ body: text, image: null, reply: reply?.id || null }];
+    /* Like other chat apps: each photo is its own message, and the text and reply go with the first one.
+       With no signal, messages wait on this phone and are sent in order when it is back online. */
+    const sends = files.length ? files.map((f, i) => ({ body: i ? '' : text, file: f, reply: i ? null : reply?.id || null })) : [{ body: text, file: null, reply: reply?.id || null }];
+    let queued = 0;
     for (const [i, m] of sends.entries()) {
-      const { error } = await sb.rpc('send_message', { p_channel: ch, p_body: m.body, p_image: m.image, p_reply_to: m.reply });
-      if (error) { toast(i ? `${i} of ${sends.length} photos sent. ${plainError(error)}` : plainError(error), 'bad'); if (i) await reload(); render(); return; }
+      const r = await record('send_message', { p_channel: ch, p_body: m.body, p_reply_to: m.reply },
+        { files: { p_image: { area: 'chat', list: m.file ? [m.file] : [], one: true } }, label: `Message: ${m.body ? m.body.slice(0, 40) : 'a photo'}`, quiet: true });
+      if (!r.ok) { if (i) { await reload(); render(); } return; }
+      if (r.queued) queued++;
     }
+    if (queued) toast(`No signal. ${queued > 1 ? `${queued} messages are` : 'Your message is'} kept on this phone and will be sent when you are back online.`, 'ok');
     st.drafts[ch] = ''; st.reply = null; st.picker = null;
     await reload(); render();
     $('#chat-input')?.focus();

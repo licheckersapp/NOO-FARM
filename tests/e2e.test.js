@@ -385,6 +385,32 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     eq((await sql("select count(*)::int n from notifications where to_user = (select id from profiles where role='owner') and cleared_at is null"))[0].n, before - 1, 'one notice cleared');
     await dad.evaluate(() => closeOverlay());
   });
+  await check('no signal: entries wait on the phone and are sent once when the signal is back', async () => {
+    const count = async () => (await sql("select count(*)::int n from ledger where description = 'Offline diesel'"))[0].n;
+    await go(kato, 'home'); await kato.setOfflineMode(true); await wait(300);
+    eq(await kato.$eval('#offline-bar', e => !e.hidden), true, 'the no-signal bar shows');
+    await go(kato, 'money'); await ev(kato, "Acts['fin.add']()");
+    await submit(kato, { type: 'out', cat_out: 'Fuel', amount: 52000, date: await ev(kato, 'today()'), desc: 'Offline diesel', txId: 'MPOFFLINE1' }, { receipts: '/tmp/cow.png' });
+    await wait(500);
+    eq(await count(), 0, 'nothing reached the farm yet');
+    eq(await ev(kato, 'Outbox.count()'), 1, 'one entry waits on the phone');
+    eq(await kato.$eval('#outbox-chip', e => !e.hidden && e.textContent.includes('1')), true, 'the waiting count shows');
+    await go(kato, 'chat', "ui.chat.ch='general'"); await wait(200);
+    await kato.$eval('#chat-input', el => { el.value = 'Sent with no signal'; }); await ev(kato, "Acts['chat.send']()"); await wait(500);
+    eq(await kato.$$eval('.msg.waiting', x => x.length), 1, 'the message shows as waiting');
+    // the app opens from the saved copy with no signal
+    await kato.evaluate(async () => { const { data } = await sb.auth.getSession(); ui.authed = false; S = null; $('#app').innerHTML = ''; await enter(data.session); });
+    await wait(500);
+    eq(await ev(kato, "ui.authed && ui.offline && !!document.querySelector('#main') && S.users.length > 0"), true, 'the app opens from the saved copy');
+    await kato.setOfflineMode(false); await wait(4000);
+    eq(await count(), 1, 'the money record arrived exactly once');
+    eq((await sql("select cardinality(receipt_paths) n from ledger where description = 'Offline diesel'"))[0].n, 1, 'with its receipt photo');
+    eq((await sql("select count(*)::int n from messages where body = 'Sent with no signal'"))[0].n, 1, 'the message arrived once');
+    eq(await ev(kato, 'Outbox.count()'), 0, 'nothing left waiting');
+    eq(await kato.$eval('#offline-bar', e => e.hidden), true, 'the no-signal bar is gone');
+    await ev(kato, 'Outbox.flush()'); await wait(500);
+    eq(await count(), 1, 'sending again changes nothing');
+  });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
     await fresh.evaluate(() => history.back()); await wait(350);

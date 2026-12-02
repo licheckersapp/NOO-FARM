@@ -194,8 +194,8 @@ Acts['pay.add'] = d => openModal({
   onSubmit: async f => {
     if (f.method !== 'Cash' && !f.txId.trim()) { toast('Please add the transaction ID. It protects everyone.', 'bad'); return false; }
     const w = userById(f.worker);
-    return (await act('record_payment', { p_worker: f.worker, ...payArgs(f) },
-      w.smartphone ? `${firstName(w.id)} will be asked to confirm.` : `${firstName(w.id)} has no smartphone: the notice is marked for SMS, and a manager confirms with a photo.`)).ok || false;
+    return (await record('record_payment', { p_worker: f.worker, ...payArgs(f) }, { label: `Payment to ${w.name}: ${ugx(num(f.amount))}`,
+      ok: w.smartphone ? `${firstName(w.id)} will be asked to confirm.` : `${firstName(w.id)} has no smartphone: the notice is marked for SMS, and a manager confirms with a photo.` })).ok || false;
   },
 });
 Acts['pay.edit'] = d => {

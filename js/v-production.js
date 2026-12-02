@@ -27,7 +27,7 @@ function milkForm(r) {
 const milkArgs = (d, id = null) => ({ p_id: id, p_date: d.date, p_am: num(d.am), p_pm: num(d.pm), p_cows: Math.floor(num(d.cows)) || null, p_note: d.note || '' });
 Acts['milk.add'] = () => openModal({
   title: 'Add milk record', body: milkForm(),
-  onSubmit: async d => (await act('save_milk', milkArgs(d), 'Saved.')).ok || false,
+  onSubmit: async d => (await record('save_milk', milkArgs(d), { label: `Milk for ${fmtDay(d.date)}: ${num(d.am) + num(d.pm)} litres` })).ok || false,
 });
 Acts['milk.edit'] = d => {
   const r = S.milk.find(x => x.id === d.id);

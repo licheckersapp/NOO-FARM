@@ -83,7 +83,7 @@ function taskForm(t) {
 const taskArgs = d => ({ p_title: d.title, p_notes: d.notes, p_assignee: d.assignee, p_due: d.due, p_priority: d.priority, p_repeat: d.repeat, p_require_proof: !!d.requireProof });
 Acts['task.add'] = () => openModal({
   title: 'New job', body: taskForm(), submit: 'Give job',
-  onSubmit: async d => (await act('create_task', taskArgs(d), userById(d.assignee)?.smartphone === false ? `Job given. ${firstName(d.assignee)} has no smartphone, so the notice is marked for SMS.` : 'Job given. They have a notice.')).ok || false,
+  onSubmit: async d => (await record('create_task', taskArgs(d), { label: `New job: ${d.title}`, ok: userById(d.assignee)?.smartphone === false ? `Job given. ${firstName(d.assignee)} has no smartphone, so the notice is marked for SMS.` : 'Job given. They have a notice.' })).ok || false,
 });
 Acts['task.edit'] = d => {
   const t = S.tasks.find(x => x.id === d.id);
@@ -98,9 +98,9 @@ Acts['task.proof'] = d => {
     body: `${onBehalf ? `<div class="notice info">${ico('phone', 18)}<span>${esc(nameOf(t.assignee))} has no smartphone, so you are sending the proof for them. The record will say so.</span></div>` : ''}${fileIn('before', 'Photos before the work (optional)')}${fileIn('after', t.requireProof ? 'Photos of the finished work' : 'Photos of the finished work (optional)')}`,
     onSubmit: async (f, files) => {
       if (t.requireProof && !files.after?.length) { toast('Please add a photo of the finished work.', 'bad'); return false; }
-      const before = await tryUpload('tasks', files.before || []); if (!before) return false;
-      const after = await tryUpload('tasks', files.after || []); if (!after) return false;
-      return (await act('submit_task_proof', { p_id: t.id, p_paths: [...before, ...after], p_kinds: [...before.map(() => 'before'), ...after.map(() => 'after')], p_note: '' }, 'Sent for checking.')).ok || false;
+      const before = files.before || [], after = files.after || [];
+      return (await record('submit_task_proof', { p_id: t.id, p_kinds: [...before.map(() => 'before'), ...after.map(() => 'after')], p_note: '' }, {
+        files: { p_paths: { area: 'tasks', list: [...before, ...after] } }, label: `Proof for the job "${t.title}"`, ok: 'Sent for checking.' })).ok || false;
     },
   });
 };

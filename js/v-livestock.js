@@ -152,12 +152,11 @@ Acts['liv.event'] = () => {
     onSubmit: async (d, files) => {
       const qty = Math.max(1, Math.floor(num(d.qty))), cat = findCat(d.cat)?.cat;
       if (EVENT_TYPES[d.type].sign < 0 && !cat?.counted) { toast(`“${cat?.name}” is not counted yet. The owner records the head count first.`, 'bad'); return false; }
-      const paths = d.type === 'sale' ? await tryUpload('sales', (files.photos || []).slice(0, 4)) : [];
-      if (paths === null) return false;
-      const r = await act('add_livestock_event', {
+      const r = await record('add_livestock_event', {
         p_category: d.cat, p_type: d.type, p_qty: qty, p_date: d.date, p_note: d.note, p_price: num(d.price) || null, p_tx: d.tx || '',
-        p_buyer: d.buyer || '', p_visibility: d.vis || 'owner', p_photos: paths.map(path => ({ path, at: nowIso(), by: S.meId })),
-      }, d.type === 'sale' ? 'Sale saved. The count is updated.' : 'Saved. The count is updated.');
+        p_buyer: d.buyer || '', p_visibility: d.vis || 'owner',
+      }, { files: { p_photos: { area: 'sales', list: d.type === 'sale' ? files.photos || [] : [], stamped: true } },
+        label: `${EVENT_TYPES[d.type].label}: ${qty} ${cat?.name || ''}`, ok: d.type === 'sale' ? 'Sale saved. The count is updated.' : 'Saved. The count is updated.' });
       return r.ok || false;
     },
   });
@@ -186,7 +185,7 @@ Acts['liv.sale.photo'] = d => {
     title: `Add photos: ${e.qty} ${c.name} sold`, body: fileIn('photos', 'Photos', { multiple: true }),
     onSubmit: async (f, files) => {
       if (!files.photos?.length) { toast('Choose at least one photo.', 'bad'); return false; }
-      const paths = await tryUpload('sales', files.photos.slice(0, 4)); if (!paths) return false;
+      const paths = await tryUpload('sales', files.photos); if (!paths) return false;
       return (await act('add_sale_photos', { p_event: e.id, p_paths: paths }, 'Photos added.')).ok || false;
     },
   });
@@ -213,9 +212,9 @@ Acts['liv.sick.add'] = () => {
   openModal({
     title: `Add a sick animal: ${sec.name}`, body: sickForm(sec),
     onSubmit: async (d, files) => {
-      const paths = await tryUpload('sick', (files.photos || []).slice(0, 3)); if (!paths) return false;
-      const r = await act('add_sick_case', { p_category: d.cat, p_qty: Math.max(1, Math.floor(num(d.qty))), p_animal: d.animal, p_problem: d.problem,
-        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status, p_photos: paths }, 'Added. It now counts as under care, not healthy.');
+      const r = await record('add_sick_case', { p_category: d.cat, p_qty: Math.max(1, Math.floor(num(d.qty))), p_animal: d.animal, p_problem: d.problem,
+        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status }, { files: { p_photos: { area: 'sick', list: files.photos || [] } },
+        label: `Sick: ${d.animal || findCat(d.cat)?.cat?.name || 'animal'}, ${d.problem}`, ok: 'Added. It now counts as under care, not healthy.' });
       if (!r.ok) return false;
       ui.livTab = 'sick';
     },
@@ -226,9 +225,8 @@ Acts['liv.sick.edit'] = d => {
   openModal({
     title: `Update: ${sickTitle(s)}`, body: sickForm(sec, s) + lockNote('Changes are saved with your name and the time.'),
     onSubmit: async (f, files) => {
-      const paths = await tryUpload('sick', (files.photos || []).slice(0, 3)); if (!paths) return false;
-      return (await act('update_sick_case', { p_id: s.id, p_animal: f.animal, p_problem: f.problem, p_signs: f.signs, p_treatment: f.treatment,
-        p_status: f.status, p_new_photos: paths }, 'Saved. The change is recorded.')).ok || false;
+      return (await record('update_sick_case', { p_id: s.id, p_animal: f.animal, p_problem: f.problem, p_signs: f.signs, p_treatment: f.treatment, p_status: f.status },
+        { files: { p_new_photos: { area: 'sick', list: files.photos || [] } }, label: `Update: ${sickTitle(s)}`, ok: 'Saved. The change is recorded.' })).ok || false;
     },
   });
 };
@@ -259,10 +257,9 @@ Acts['liv.report'] = () => {
   openModal({
     title: `Daily report: ${sec.name}`, body: reportForm(sec), wide: true, submit: 'Send report',
     onSubmit: async (d, files) => {
-      const paths = await tryUpload('reports', (files.photos || []).slice(0, 4)); if (!paths) return false;
-      const r = await act('add_daily_report', { p_section: sec.id, p_date: d.date, p_births_m: Math.max(0, Math.floor(num(d.bm))), p_births_f: Math.max(0, Math.floor(num(d.bf))),
+      const r = await record('add_daily_report', { p_section: sec.id, p_date: d.date, p_births_m: Math.max(0, Math.floor(num(d.bm))), p_births_f: Math.max(0, Math.floor(num(d.bf))),
         p_treatments: d.treatments, p_checks: { kraal: d.kraal, clean: d.clean, calves: d.calves, feed: d.feed }, p_pasture: d.pasture, p_water: d.water,
-        p_comments: d.comments, p_photos: paths }, 'Report sent.');
+        p_comments: d.comments }, { files: { p_photos: { area: 'reports', list: files.photos || [] } }, label: `Daily report: ${sec.name}, ${fmtDay(d.date)}`, ok: 'Report sent.' });
       if (!r.ok) return false;
       ui.livTab = 'reports';
     },
