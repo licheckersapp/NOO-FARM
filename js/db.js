@@ -132,7 +132,7 @@ function shape(raw) {
     id: m.id, ch: m.channel_id, by: m.sender, ts: m.created_at, text: m.body, img: fileUrl(m.image_path), replyTo: m.reply_to, mentions: m.mentions || [],
     reactions: reactions[m.id] || {}, delivered: receipts[m.id]?.delivered || {}, seen: receipts[m.id]?.seen || {},
   }));
-  out.notes = raw.notifications.map(n => ({ id: n.id, ts: n.created_at, to: n.to_user, text: n.text, go: n.target, read: !!n.read_at, sms: n.sms }));
+  out.notes = raw.notifications.filter(n => !n.cleared_at).map(n => ({ id: n.id, ts: n.created_at, to: n.to_user, text: n.text, go: n.target, read: !!n.read_at, sms: n.sms }));
   out.audit = raw.audit_log.map(a => ({ id: a.id, ts: a.at, by: a.actor, action: a.action, entity: a.entity, summary: a.summary }));
   return out;
 }

@@ -11,8 +11,11 @@ const AppHistory = (() => {
   let ignorePops = 0;         // our own history.back() / forward() calls, not the person's
   let exitArmedUntil = 0, queued = false;
 
+  /* The top thing on the page that back should close: a popup, then select mode, then a chat conversation (phone). */
   const layerNow = () => $('#overlay')?.innerHTML ? 'popup'
+    : ui.pick ? 'pick'
     : ui.view === 'chat' && isPhone() && ui.chat.pane === 'thread' ? 'thread' : null;
+  const RANK = { thread: 1, pick: 1, popup: 2 };   // a popup can open on top of the others
   const step = (view, layer = null) => ({ noo: 1, view, layer });
   const url = view => `${location.pathname}#${view}`;
 
@@ -37,15 +40,20 @@ const AppHistory = (() => {
       if (want.layer) history.pushState(want, '', url(want.view));
       return;
     }
-    if (cur.view === want.view && cur.layer === want.layer) return;
-    if (cur.view === want.view && cur.layer && !want.layer) { ignorePops++; history.back(); return; }   // closed with ×, Cancel or Save
+    if (cur.view === want.view) {
+      if (cur.layer === want.layer) return;
+      // a popup opened on top: one more step. Something closed (×, Cancel, Save): take its step off.
+      if (want.layer && (!cur.layer || RANK[want.layer] > RANK[cur.layer])) history.pushState(want, '', url(want.view));
+      else { ignorePops++; history.back(); }   // the next check runs when the phone has moved back
+      return;
+    }
     if (cur.layer) history.replaceState(step(want.view), '', url(want.view));   // a popup led to another page: the page takes the popup's step
-    else if (cur.view !== want.view) history.pushState(step(want.view), '', url(want.view));
+    else history.pushState(step(want.view), '', url(want.view));
     if (want.layer) history.pushState(want, '', url(want.view));
   }
 
   window.addEventListener('popstate', e => {
-    if (ignorePops) { ignorePops--; return; }
+    if (ignorePops) { ignorePops--; sync(); return; }   // our own step back: check whether more needs closing
     const st = e.state;
     if (Viewer.isOpen() && !st?.viewer) { Viewer.close(true); return; }   // back closes the photo first
     if (!ui.authed || !st?.noo) return;
@@ -56,6 +64,7 @@ const AppHistory = (() => {
       return;
     }
     if (st.layer !== 'popup' && $('#overlay').innerHTML) closeOverlay();
+    if (st.layer !== 'pick' && ui.pick) endPick();
     if (st.layer === 'thread' && ui.chat.ch) ui.chat.pane = 'thread';
     else if (ui.chat.pane === 'thread') { ui.chat.pane = 'list'; ui.chat.reply = null; ui.chat.picker = null; }
     const moved = st.view !== ui.view && allowed(st.view);

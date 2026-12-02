@@ -93,6 +93,11 @@ document.addEventListener('submit', async e => {
 });
 
 /* Asks for a written reason before a serious step (void, remove, send back). */
+/* A plain "are you sure?" before a step that changes many records. onYes returns true when it worked. */
+function confirmBox({ title, text, confirm = 'Yes', danger = false, onYes }) {
+  openModal({ title, submit: confirm, danger, body: `<p>${esc(text)}</p>`, onSubmit: async () => (await onYes()) || false });
+}
+
 function askReason({ title, text, label = 'Reason', reasons = null, confirm = 'Confirm', danger = true, onDone }) {
   openModal({
     title, submit: confirm, danger,
@@ -164,6 +169,50 @@ Acts['photo.zoom'] = (d, e, el) => {
   const imgs = [...box.querySelectorAll('.zoom img')];
   Viewer.open(imgs.map(i => ({ src: i.src, caption: i.alt })), Math.max(0, imgs.indexOf($('img', el))));
 };
+
+/* ---------- ticking many records ----------
+   A list switches into "select" mode with its Select button. Then tapping a row ticks it instead of opening it,
+   and a bar at the bottom shows how many are ticked and what can be done to all of them at once.
+   Only rows the person is allowed to act on can be ticked. Back, ×, or leaving the page ends select mode. */
+const picking = scope => ui.pick?.scope === scope;
+const pickedIds = scope => (picking(scope) ? [...ui.pick.ids] : []);
+const endPick = () => { ui.pick = null; };
+
+/* How one row behaves: the action it fires, whether it is ticked, and the tick box to show. */
+function pickRow(scope, id, openAct, allowed = true) {
+  if (!picking(scope)) return { act: openAct, cls: '', box: '' };
+  const on = ui.pick.ids.has(id);
+  return {
+    act: allowed ? 'pick.tog' : 'pick.no', cls: allowed ? (on ? 'picked' : 'pickable') : 'unpickable',
+    box: `<span class="tick ${on ? 'on' : ''} ${allowed ? '' : 'off'}" role="checkbox" aria-checked="${on}" aria-label="Tick">${on ? ico('check', 14) : ''}</span>`,
+  };
+}
+const pickButton = (scope, label = 'Select') => (picking(scope)
+  ? btn(`${ico('x', 14)} Done selecting`, 'pick.stop', {}, 'ghost sm')
+  : btn(`${ico('check', 14)} ${label}`, 'pick.start', { k: scope }, 'ghost sm'));
+
+/* The bar at the bottom. eligible: every id that may be ticked in the list as shown. actions: buttons (disabled when nothing is ticked). */
+function pickBar(scope, eligible, actions) {
+  if (!picking(scope)) return '';
+  const n = ui.pick.ids.size, all = eligible.length && eligible.every(id => ui.pick.ids.has(id));
+  ui.pick.eligible = eligible;
+  return `<div class="pickbar" role="region" aria-label="Ticked records">
+    <button class="icon-btn" data-act="pick.stop" aria-label="Stop selecting">${ico('x', 20)}</button>
+    <div class="pick-count"><b>${n}</b> ticked${eligible.length ? `<button class="link" data-act="pick.all">${all ? 'Untick all' : `Tick all ${eligible.length}`}</button>` : ''}</div>
+    <div class="pick-acts">${n ? actions : '<span class="muted small">Tap the records you want</span>'}</div></div>`;
+}
+Acts['pick.start'] = d => { ui.pick = { scope: d.k, ids: new Set(), eligible: [] }; render(); };
+Acts['pick.stop'] = () => { endPick(); render(); };
+Acts['pick.tog'] = d => { const s = ui.pick?.ids; if (!s) return; s.has(d.id) ? s.delete(d.id) : s.add(d.id); keepScrollRender(); };
+Acts['pick.all'] = () => { const p = ui.pick; if (!p) return; const all = p.eligible.every(id => p.ids.has(id)); p.ids = new Set(all ? [] : p.eligible); keepScrollRender(); };
+Acts['pick.no'] = () => toast('This one cannot be changed from here. Open it to see why.');
+
+/* Run a "many at once" step. On success the ticks clear and select mode ends. */
+async function actMany(fn, args, okMessage) {
+  const r = await act(fn, args, okMessage);
+  if (r.ok) { endPick(); render(); }
+  return r.ok;
+}
 
 /* ---------- full-screen photo viewer ----------
    Shows the whole photo, never cropped, on a dark background. Tap or double-tap to zoom in, then drag to look around.
@@ -240,11 +289,7 @@ const Viewer = (() => {
 
   async function save() {
     const p = list[at], name = `noo-${(p.caption || 'photo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'photo'}.jpg`;
-    try {
-      const blob = await (await fetch(p.src)).blob(), url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement('a'), { href: url, download: name });
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch { window.open(p.src, '_blank', 'noopener'); }   // the browser could not fetch it: open it so it can be saved from there
+    await saveUrl(p.src, name);
   }
 
   const isOpen = () => !!el && !el.hidden;

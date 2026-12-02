@@ -9,7 +9,38 @@ Views.tasks = () => {
   const col = key => base.filter(t => (key === 'todo' ? t.status === 'todo' : t.status === key)).sort((a, b) => (key === 'done' ? (b.verifiedAt || '').localeCompare(a.verifiedAt || '') : a.due.localeCompare(b.due)));
   const cols = TASK_COLUMNS.map(([k, label]) => { const items = col(k).slice(0, k === 'done' ? 8 : 99); return `<section class="kcol"><h3>${label} <span class="count">${col(k).length}</span></h3>${items.length ? items.map(taskCard).join('') : '<p class="muted small pad">Nothing here.</p>'}</section>`; }).join('');
   return `${pageHead('Jobs', 'Give a job, get photo proof, then confirm it. Someone other than the person who sent the photo must confirm it.', can('assign_tasks') ? btn(`${ico('plus', 16)} New job`, 'task.add', {}, 'primary') : '')}
-  ${worker ? '' : tabs([['all', 'Everyone'], ['mine', 'Mine']], scope, 'task.scope')}<div class="kan">${cols}</div>`;
+  <div class="filters">${worker ? '' : tabs([['all', 'Everyone'], ['mine', 'Mine']], scope, 'task.scope')}${base.some(canPickTask) ? pickButton('tasks') : ''}</div><div class="kan">${cols}</div>
+  ${pickBar('tasks', base.filter(canPickTask).map(t => t.id), taskPickActions())}`;
+};
+/* ---------- many jobs at once ---------- */
+/* Open jobs can be ticked by someone who gives out jobs; jobs waiting for a check also by someone who checks them. */
+const canVerify = t => can('verify_tasks') && t.status === 'review' && t.submittedBy !== S.meId && t.assignee !== S.meId;
+const canPickTask = t => (can('assign_tasks') && ['todo', 'review'].includes(t.status)) || canVerify(t);
+function taskPickActions() {
+  const ticked = S.tasks.filter(t => ui.pick?.ids.has(t.id)), allCheckable = ticked.length && ticked.every(canVerify);
+  return [
+    can('verify_tasks') ? btn(`${ico('check', 16)} Confirm done`, 'task.verifyMany', {}, allCheckable ? 'primary' : 'ghost') : '',
+    can('assign_tasks') ? btn('Give to…', 'task.assignMany', {}, 'ghost') : '',
+    can('assign_tasks') ? btn('Cancel', 'task.cancelMany', {}, 'ghost danger-t') : '',
+  ].join('');
+}
+Acts['task.verifyMany'] = () => {
+  const ids = pickedIds('tasks'), ticked = S.tasks.filter(t => ids.includes(t.id));
+  const not = ticked.filter(t => !canVerify(t));
+  if (not.length) { toast(`Only jobs waiting for a check, with proof from someone else, can be confirmed. Untick "${not[0].title}".`, 'bad'); return; }
+  confirmBox({ title: `Confirm ${ids.length} ${plural(ids.length, 'job')} done?`, text: 'Each person is told their job was confirmed. Repeating jobs get their next date.', confirm: 'Confirm all',
+    onYes: () => actMany('verify_tasks_many', { p_ids: ids }, `${ids.length} ${plural(ids.length, 'job')} confirmed.`) });
+};
+Acts['task.assignMany'] = () => {
+  const ids = pickedIds('tasks');
+  openModal({ title: `Give ${ids.length} ${plural(ids.length, 'job')} to…`, submit: 'Give them the jobs',
+    body: `${field('Person', sel('who', activeUsers().filter(u => u.role !== 'developer').map(u => [u.id, u.name + (u.smartphone ? '' : ' (no smartphone)')])))}<p class="muted small">Only the person changes. Each job keeps its date and details, and the change shows in its history.</p>`,
+    onSubmit: f => actMany('assign_tasks_many', { p_ids: ids, p_assignee: f.who }, 'Jobs given. They have been told.') });
+};
+Acts['task.cancelMany'] = () => {
+  const ids = pickedIds('tasks');
+  askReason({ title: `Cancel ${ids.length} ${plural(ids.length, 'job')}?`, text: 'They leave the board. The reason is kept with each job.', confirm: 'Cancel jobs',
+    onDone: (_, note) => actMany('cancel_tasks_many', { p_ids: ids, p_reason: note }, 'Jobs cancelled.') });
 };
 Acts['task.scope'] = d => { ui.taskScope = d.k; render(); };
 Acts['task.open'] = d => openTask(d.id);
@@ -18,7 +49,8 @@ const REPEAT_LABEL = { none: 'No', daily: 'Every day', weekly: 'Every week', mon
 
 function taskCard(t) {
   const after = t.proof.filter(p => p.kind === 'after').at(-1);
-  return `<button class="kcard ${t.backNote && t.status === 'todo' ? 'back' : ''}" data-act="task.open" data-id="${t.id}">${after ? `<img class="kimg" src="${after.data}" alt="">` : ''}<b>${esc(t.title)}</b><span class="muted small">${person(t.assignee)}</span><span class="krow">${taskBadge(t)}${t.priority === 'high' ? badge('Important', 'acc') : ''}${t.repeat !== 'none' ? badge(REPEAT_LABEL[t.repeat], 'mute') : ''}${t.proof.some(p => p.onBehalf) ? badge(`${ico('camera', 12)} By manager`, 'info') : ''}</span></button>`;
+  const r = pickRow('tasks', t.id, 'task.open', canPickTask(t));
+  return `<button class="kcard ${t.backNote && t.status === 'todo' ? 'back' : ''} ${r.cls}" data-act="${r.act}" data-id="${t.id}">${r.box}${after ? `<img class="kimg" src="${after.data}" alt="">` : ''}<b>${esc(t.title)}</b><span class="muted small">${person(t.assignee)}</span><span class="krow">${taskBadge(t)}${t.priority === 'high' ? badge('Important', 'acc') : ''}${t.repeat !== 'none' ? badge(REPEAT_LABEL[t.repeat], 'mute') : ''}${t.proof.some(p => p.onBehalf) ? badge(`${ico('camera', 12)} By manager`, 'info') : ''}</span></button>`;
 }
 
 function openTask(id) {

@@ -10,10 +10,47 @@ Views.library = () => {
   const cats = [['all', 'All'], ...DOC_CATS.map(c => [c, c])];
   if (can('void_records')) cats.push(['archived', 'Archived']);
   return `${pageHead('Photos and documents', 'Farm photos, pictures of medicines, receipts and papers. Nothing here is ever deleted.', can('add_records') ? btn(`${ico('plus', 16)} Upload`, 'doc.add', {}, 'primary') : '')}
-  ${chips(cats, cat, 'doc.cat')}
-  ${docs.length ? `<div class="gallery">${docs.map(d => `<button class="gcard" data-act="doc.open" data-id="${d.id}">${d.kind === 'image' ? photo(d.data, d.title) : `<div class="photo ph file">${ico('file', 34)}<span>${esc((d.mime || 'file').split('/').pop().toUpperCase())}</span></div>`}<span class="gtitle">${d.priv ? ico('lock', 13) + ' ' : ''}${esc(d.title)}</span><span class="muted small">${esc(d.cat)} · ${esc(fmtLong(isoDay(d.ts)))}</span></button>`).join('')}</div>` : empty('Nothing here yet', 'Upload a photo or a document.')}`;
+  <div class="filters">${chips(cats, cat, 'doc.cat')}${cat !== 'archived' && docs.length ? pickButton('docs') : ''}</div>
+  ${docs.length ? `<div class="gallery">${docs.map(d => { const r = pickRow('docs', d.id, 'doc.open', d.status !== 'voided'); return `<button class="gcard ${r.cls}" data-act="${r.act}" data-id="${d.id}">${r.box}${d.kind === 'image' ? photo(d.data, d.title) : `<div class="photo ph file">${ico('file', 34)}<span>${esc((d.mime || 'file').split('/').pop().toUpperCase())}</span></div>`}<span class="gtitle">${d.priv ? ico('lock', 13) + ' ' : ''}${esc(d.title)}</span><span class="muted small">${esc(d.cat)} · ${esc(fmtLong(isoDay(d.ts)))}</span></button>`; }).join('')}</div>` : empty('Nothing here yet', 'Upload a photo or a document.')}
+  ${pickBar('docs', docs.filter(d => d.status !== 'voided').map(d => d.id), [
+    btn(`${ico('download', 16)} Download`, 'doc.downloadMany', {}, 'primary'),
+    can('edit_records') ? btn('Move', 'doc.moveMany', {}, 'ghost') : '',
+    can('void_records') ? btn('Archive', 'doc.archiveMany', {}, 'ghost danger-t') : ''].join(''))}`;
 };
-Acts['doc.cat'] = d => { ui.docCat = d.k; render(); };
+Acts['doc.cat'] = d => { ui.docCat = d.k; endPick(); render(); };
+
+/* ---------- many files at once ---------- */
+/* Several files download as one .zip, named by their titles, so they arrive together on the phone or computer. */
+Acts['doc.downloadMany'] = async () => {
+  const ticked = S.docs.filter(d => ui.pick?.ids.has(d.id) && d.data);
+  if (!ticked.length) return;
+  if (ticked.length === 1) { await saveUrl(ticked[0].data, fileNameFor(ticked[0])); return; }
+  const note = toast(`Preparing ${ticked.length} files…`, '', { stay: true });
+  try {
+    const used = new Set(), entries = [];
+    for (const [i, d] of ticked.entries()) {
+      note.textContent = `Preparing ${i + 1} of ${ticked.length} files…`;
+      let name = fileNameFor(d); while (used.has(name)) name = name.replace(/(\.\w+)$/, `-${i + 1}$1`);
+      used.add(name);
+      entries.push({ name, data: new Uint8Array(await (await fetch(d.data)).arrayBuffer()) });
+    }
+    saveBlob(makeZip(entries), `noo-farm-files-${today()}.zip`);
+    toast(`${ticked.length} files saved as one .zip file.`, 'ok');
+  } catch { toast('Some files could not be downloaded. Check your connection and try again.', 'bad'); }
+  finally { note.dismiss(); }
+};
+const fileNameFor = d => `${d.title.replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'file'}${d.kind === 'image' ? '.jpg' : d.mime === 'application/pdf' ? '.pdf' : ''}`;
+Acts['doc.moveMany'] = () => {
+  const ids = pickedIds('docs');
+  openModal({ title: `Move ${ids.length} ${plural(ids.length, 'file')} to…`, submit: 'Move',
+    body: `${field('Group', sel('cat', DOC_CATS.filter(c => c !== 'Credentials' || can('see_credentials')), 'Farm photos'))}<p class="muted small">Credentials are always kept private.</p>`,
+    onSubmit: f => actMany('move_documents', { p_ids: ids, p_category: f.cat }, 'Moved. Each file\'s history shows the change.') });
+};
+Acts['doc.archiveMany'] = () => {
+  const ids = pickedIds('docs');
+  askReason({ title: `Archive ${ids.length} ${plural(ids.length, 'file')}?`, text: 'They leave the main list but are kept, with your reason.', confirm: 'Archive',
+    onDone: (_, note) => actMany('archive_documents', { p_ids: ids, p_reason: note }, 'Archived.') });
+};
 Acts['doc.open'] = d => openDoc(d.id);
 
 function openDoc(id) {

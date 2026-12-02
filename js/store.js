@@ -10,7 +10,7 @@ const ui = {
   section: 'cattle', livTab: 'healthy',
   calMonth: ymd(new Date()).slice(0, 7), prodTab: 'milk',
   fin: { period: 'month', cat: 'all', type: 'all', status: 'all' },
-  peopleTab: 'team', taskScope: 'all', invCat: 'all', docCat: 'all', chat: { ch: 'general', last: {}, drafts: {}, reply: null, picker: null },
+  pick: null, peopleTab: 'team', taskScope: 'all', invCat: 'all', docCat: 'all', chat: { ch: 'general', last: {}, drafts: {}, reply: null, picker: null },
   audit: { who: 'all', q: '' },
 };
 

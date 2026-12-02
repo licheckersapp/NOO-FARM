@@ -33,10 +33,24 @@ Views.money = () => {
   <div class="split even"><section class="card"><h3>Last 6 months</h3>${pairBars(mIn, mOut, mLabels)}<p class="legend"><i class="in"></i> Money in <i class="out"></i> Money out</p></section>
   <section class="card"><h3>Where the money ${bType === 'in' ? 'comes from' : 'goes'}</h3>${byCat.length ? `<ul class="cats">${byCat.map(([c, v]) => `<li><button class="${f.cat === c ? 'on' : ''}" data-act="fin.cat" data-k="${esc(c)}"><span class="grow">${esc(c)}</span><b>${ugx(v)}</b></button><div class="meter"><i style="width:${(v / maxC) * 100}%"></i></div></li>`).join('')}</ul>` : empty('Nothing in this period', '')}${f.cat !== 'all' ? `<button class="link" data-act="fin.cat" data-k="all">Show all categories</button>` : '<p class="muted small">Tap a category to see only its records.</p>'}</section></div>
   ${catStats}
-  <div class="filters">${chips([['all', 'All records'], ['pending', 'Waiting for check'], ['queried', 'Sent back'], ['approved', 'Checked'], ['voided', 'Cancelled']], f.status, 'fin.status')}</div>
-  ${list.length ? `<div class="table-wrap"><table class="tbl money"><thead><tr><th>Date</th><th>Category</th><th>What for</th><th>By</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>${list.map(e => `<tr class="click ${e.status === 'voided' ? 'void' : ''}" data-act="fin.open" data-id="${e.id}" tabindex="0"><td>${esc(fmtDay(e.date))}${isLate(e) ? `<br>${badge('Late entry', 'info')}` : ''}</td><td>${esc(e.cat)}</td><td>${esc(e.desc)}${e.txId ? `<br><small class="muted">ID ${esc(e.txId)}</small>` : ''} ${editedBadge(e)}</td><td>${esc(firstName(e.by))}</td><td class="r ${e.type === 'in' ? 'pos' : ''}"><b>${e.type === 'in' ? '+' : '−'}${ugx(e.amount)}</b></td><td>${statusBadge(e)}</td></tr>`).join('')}</tbody></table></div>` : empty('No records match', 'Try another period or category.')}`;
+  <div class="filters">${chips([['all', 'All records'], ['pending', 'Waiting for check'], ['queried', 'Sent back'], ['approved', 'Checked'], ['voided', 'Cancelled']], f.status, 'fin.status')}${can('approve_finance') && list.some(canReview) ? pickButton('money', 'Select to check') : ''}</div>
+  ${list.length ? `<div class="table-wrap"><table class="tbl money"><thead><tr>${picking('money') ? '<th><span class="sr">Tick</span></th>' : ''}<th>Date</th><th>Category</th><th>What for</th><th>By</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>${list.map(e => { const r = pickRow('money', e.id, 'fin.open', canReview(e)); return `<tr class="click ${e.status === 'voided' ? 'void' : ''} ${r.cls}" data-act="${r.act}" data-id="${e.id}" tabindex="0">${r.box ? `<td class="tick-cell">${r.box}</td>` : ''}<td>${esc(fmtDay(e.date))}${isLate(e) ? `<br>${badge('Late entry', 'info')}` : ''}</td><td>${esc(e.cat)}</td><td>${esc(e.desc)}${e.txId ? `<br><small class="muted">ID ${esc(e.txId)}</small>` : ''} ${editedBadge(e)}</td><td>${esc(firstName(e.by))}</td><td class="r ${e.type === 'in' ? 'pos' : ''}"><b>${e.type === 'in' ? '+' : '−'}${ugx(e.amount)}</b></td><td>${statusBadge(e)}</td></tr>`; }).join('')}</tbody></table></div>` : empty('No records match', 'Try another period or category.')}
+  ${pickBar('money', list.filter(canReview).map(e => e.id), `${btn(`${ico('check', 16)} Approve`, 'fin.approveMany', {}, 'primary')}${btn('Send back', 'fin.queryMany', {}, 'ghost')}`)}`;
 };
 
+/* The owner can check records that wait (or were sent back), except their own. */
+const canReview = e => can('approve_finance') && ['pending', 'queried'].includes(e.status) && e.by !== S.meId;
+Acts['fin.approveMany'] = async () => {
+  const ids = pickedIds('money'); if (!ids.length) return;
+  const total = sum(S.ledger.filter(e => ids.includes(e.id)), e => e.amount);
+  confirmBox({ title: `Approve ${ids.length} ${plural(ids.length, 'record')}?`, text: `Together they come to ${ugx(total)}. Each person is told that their record was approved.`, confirm: 'Approve all',
+    onYes: () => actMany('review_money_many', { p_ids: ids, p_approve: true, p_note: '' }, `${ids.length} ${plural(ids.length, 'record')} approved.`) });
+};
+Acts['fin.queryMany'] = () => {
+  const ids = pickedIds('money'); if (!ids.length) return;
+  askReason({ title: `Send back ${ids.length} ${plural(ids.length, 'record')}`, text: 'The same comment goes to each person who added them.', label: 'What should they fix?', confirm: 'Send back', danger: false,
+    onDone: async (_, note) => actMany('review_money_many', { p_ids: ids, p_approve: false, p_note: note }, 'Sent back with your comment.') });
+};
 Acts['fin.period'] = d => { ui.fin.period = d.k; render(); };
 Acts['fin.type'] = d => { ui.fin.type = d.k; ui.fin.cat = 'all'; render(); };
 Acts['fin.cat'] = d => { ui.fin.cat = ui.fin.cat === d.k ? 'all' : d.k; render(); };

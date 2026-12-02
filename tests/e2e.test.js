@@ -350,6 +350,41 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     eq((await sql("select count(*)::int n from messages where image_path is not null"))[0].n - before, 2, 'two photos sent as two messages');
     eq((await sql("select count(*)::int n from messages where body = 'Two photos of the fence' and image_path is not null"))[0].n, 1, 'the text goes with the first photo');
   });
+  await check('tick many: approve money, cancel jobs, download files, clear notices', async () => {
+    await kato.evaluate(async () => { for (const n of [1, 2]) await sb.rpc('add_money', { p_kind: 'out', p_category: 'Feed', p_amount: 11000 * n, p_date: today(), p_desc: `Bulk test ${n}`, p_tx: `MPBT${n}`, p_receipts: [] }); });
+    await ev(dad, 'reload()'); await go(dad, 'money', "ui.fin={period:'all',type:'all',cat:'all',status:'pending'}"); await wait(300);
+    await act(dad, '[data-act="pick.start"][data-k="money"]'); await wait(200);
+    for (const tx of ['MPBT1', 'MPBT2']) await dad.evaluate(t => [...document.querySelectorAll('tr[data-act="pick.tog"]')].find(r => r.textContent.includes(t)).click(), tx);
+    await wait(200);
+    eq(await dad.$eval('.pick-count b', e => e.textContent), '2', 'two ticked');
+    await act(dad, '[data-act="fin.approveMany"]'); await wait(200); await submit(dad, {});
+    eq((await sql("select count(*)::int n from ledger where tx_id in ('MPBT1','MPBT2') and status='approved'"))[0].n, 2, 'both approved at once');
+    eq(await ev(dad, 'ui.pick'), null, 'select mode ends after the action');
+
+    await dad.evaluate(async () => { for (const n of [1, 2]) await sb.rpc('create_task', { p_title: `Bulk job ${n}`, p_notes: '', p_assignee: S.meId, p_due: today(), p_priority: 'normal', p_repeat: 'none', p_require_proof: false }); });
+    await ev(dad, 'reload()'); await go(dad, 'tasks'); await wait(300);
+    await act(dad, '[data-act="pick.start"][data-k="tasks"]'); await wait(200);
+    for (const t of ['Bulk job 1', 'Bulk job 2']) await dad.evaluate(x => [...document.querySelectorAll('.kcard[data-act="pick.tog"]')].find(c => c.textContent.includes(x)).click(), t);
+    await act(dad, '[data-act="task.cancelMany"]'); await wait(200); await submit(dad, { note: 'Test of many at once' });
+    eq((await sql("select count(*)::int n from tasks where title like 'Bulk job _' and status='cancelled'"))[0].n, 2, 'two jobs cancelled at once');
+
+    await go(dad, 'library', "ui.docCat='all'"); await wait(300);
+    await act(dad, '[data-act="pick.start"][data-k="docs"]'); await wait(200);
+    for (const i of [0, 1]) await dad.evaluate(n => document.querySelectorAll('.gcard[data-act="pick.tog"]')[n].click(), i);   // each tap redraws the list
+    await dad.evaluate(() => { window.__saved = null; window.saveBlob = (b, name) => { window.__saved = { name, size: b.size }; b.slice(0, 2).text().then(t => { window.__saved.head = t; }); }; });
+    await act(dad, '[data-act="doc.downloadMany"]'); await wait(2500);
+    const saved = await ev(dad, 'window.__saved');
+    eq(!!saved && saved.name.endsWith('.zip') && saved.head === 'PK' && saved.size > 100, true, 'two files saved as one zip');
+    await act(dad, '[data-act="pick.stop"]');
+
+    await act(dad, '[data-act="app.bell"]'); await wait(300);
+    const before = (await sql("select count(*)::int n from notifications where to_user = (select id from profiles where role='owner') and cleared_at is null"))[0].n;
+    await act(dad, '[data-act="note.tick"]'); await wait(150);
+    await dad.evaluate(() => document.querySelector('.drawer input[name="note"]').click());
+    await act(dad, '[data-act="note.clear"]'); await wait(800);
+    eq((await sql("select count(*)::int n from notifications where to_user = (select id from profiles where role='owner') and cleared_at is null"))[0].n, before - 1, 'one notice cleared');
+    await dad.evaluate(() => closeOverlay());
+  });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
     await fresh.evaluate(() => history.back()); await wait(350);

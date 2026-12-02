@@ -24,6 +24,7 @@ function navBadge(id) {
 /* ---------- navigation ---------- */
 function go(view, patch) {
   if (patch) Object.entries(patch).forEach(([k, v]) => { ui[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...ui[k], ...v } : v; });
+  if (ui.view !== view) endPick();
   ui.view = view; closeOverlay(); render(); window.scrollTo(0, 0);
 }
 Acts.nav = d => go(d.view);
@@ -85,14 +86,40 @@ Acts['app.me'] = () => {
 };
 
 /* ---------- notifications ---------- */
+/* Opening the list marks everything read. Notices can be cleared from the list: tick some, or clear them all.
+   A cleared notice is only hidden from this person's list; it is kept. */
+let notesTicking = false;
+function bellHtml(mine) {
+  if (!mine.length) return empty('No notifications', 'New jobs, payments and checks show up here.');
+  return `<div class="notes-tools">${notesTicking
+    ? `${btn('Clear ticked', 'note.clear', {}, 'primary sm')}${btn('Done', 'note.tick', {}, 'ghost sm')}`
+    : `${btn(`${ico('check', 14)} Select`, 'note.tick', {}, 'ghost sm')}${btn('Clear all', 'note.clearAll', {}, 'ghost sm')}`}</div>
+  <ul class="notes">${mine.map(n => notesTicking
+    ? `<li><label class="note-tick"><input type="checkbox" name="note" value="${n.id}"><span>${esc(n.text)}</span><small class="muted">${esc(fmtStamp(n.ts))}</small></label></li>`
+    : `<li><button class="${n.read ? '' : 'unread'}" data-act="note.go" data-id="${n.id}"><span>${esc(n.text)}</span><small class="muted">${esc(fmtStamp(n.ts))}</small></button></li>`).join('')}</ul>`;
+}
+const myNotes = () => S.notes.filter(n => n.to === S.meId).slice(0, 60);
 Acts['app.bell'] = () => {
-  const mine = S.notes.filter(n => n.to === S.meId).slice(0, 40);
-  openDrawer('Notifications', mine.length ? `<ul class="notes">${mine.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-act="note.go" data-id="${n.id}"><span>${esc(n.text)}</span><small class="muted">${esc(fmtStamp(n.ts))}</small></button></li>`).join('')}</ul>` : empty('No notifications', 'New jobs, payments and checks show up here.'));
+  notesTicking = false;
+  const mine = myNotes();
+  openDrawer('Notifications', bellHtml(mine));
   if (mine.some(n => !n.read)) {
     mine.forEach(n => { n.read = true; }); updateChrome();
     sb.rpc('mark_notifications_read', { p_ids: null }).then(({ error }) => { if (error) console.warn(error.message); });
   }
 };
+const redrawBell = () => { const b = $('.drawer .drawer-body'); if (b) b.innerHTML = bellHtml(myNotes()); };
+Acts['note.tick'] = () => { notesTicking = !notesTicking; redrawBell(); };
+async function clearNotes(ids) {
+  if (!ids.length) { toast('Tick the notices to clear.'); return; }
+  const { error } = await sb.rpc('clear_notifications', { p_ids: ids });
+  if (error) { toast(plainError(error), 'bad'); return; }
+  await reload(); notesTicking = false; redrawBell(); updateChrome();
+  toast(`${ids.length} ${plural(ids.length, 'notice')} cleared.`, 'ok');
+}
+Acts['note.clear'] = () => clearNotes($$('.drawer input[name="note"]:checked').map(i => i.value));
+Acts['note.clearAll'] = () => confirmBox({ title: 'Clear all notifications?', text: 'Your list will be empty. Nothing on the farm changes.', confirm: 'Clear all',
+  onYes: async () => { const ids = myNotes().map(n => n.id); closeOverlay(); await clearNotes(ids); return true; } });
 Acts['note.go'] = d => { const n = S.notes.find(x => x.id === d.id); closeOverlay(); openTarget(n?.go); };
 
 /* ---------- search ---------- */
