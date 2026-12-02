@@ -459,3 +459,4 @@ tr.picked td{background:#e8f0e9} .unpickable{opacity:.55}
 .milk-week{display:grid;gap:6px} .mw-row{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr;gap:8px;align-items:center}
 .mw-head{font-weight:600;font-size:13px;color:var(--muted)} .mw-row.done{color:var(--muted);font-size:14px;padding:6px 0}
 .mw-row input{width:100%;min-width:0}
+.card ul.plain.small li{padding-left:14px;position:relative;line-height:1.45} .card ul.plain.small li::before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--accent)}

@@ -32,6 +32,12 @@ Views.settings = () => {
     <p class="muted small">Makes all writing and buttons bigger on this device only.</p>
     <div class="seg" role="radiogroup" aria-label="Text size">${TEXT_SIZES.map(([k, label]) => `<button role="radio" aria-checked="${k === size}" class="${k === size ? 'on' : ''}" data-act="set.text" data-k="${k}">${label}</button>`).join('')}</div></section>
 
+  <section class="card"><h3>Reminders</h3>
+    <p class="muted small">Every morning at 6:00 the farm sends reminders to the bell (and marks them for SMS for people without a smartphone):</p>
+    <ul class="plain small"><li><b>Health jobs</b> (deworming, spraying, vaccines): the day before, on the day, the day after, then weekly while late. They go to the people ticked on each job.</li>
+    <li><b>Jobs</b>: on the day to the person; when late, also to whoever gave the job.</li>
+    <li><b>Medicine and stock that expire</b>: to the owner side two weeks and one week before, and on the day.</li></ul></section>
+
   <section class="card"><h3>Downloads and backup</h3>
     <p class="muted small">Download any records as Excel, PDF or CSV for a period. The backup is everything you may see, one sheet per list, in one Excel file: keep it somewhere safe.</p>
     <div class="card-actions">${btn(`${ico('download', 16)} Download records`, 'dl.open', {}, 'ghost')}${btn(`${ico('download', 16)} Full backup (Excel)`, 'dl.backup', {}, 'ghost')}</div></section>

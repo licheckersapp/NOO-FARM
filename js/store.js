@@ -100,6 +100,10 @@ function attention() {
   if (sentBack) add('bad', `${sentBack} of your jobs were sent back`, 'tasks', { taskScope: 'mine' });
   const dueToday = mine.filter(t => !t.backNote && t.due <= today()).length;
   if (dueToday) add('info', `${dueToday} of your jobs ${plural(dueToday, 'is', 'are')} due today`, 'tasks', { taskScope: 'mine' });
+  if (can('assign_tasks')) {
+    const late = S.tasks.filter(t => t.status === 'todo' && t.due < today() && t.assignee !== u.id).length;
+    if (late) add('bad', `${late} ${plural(late, 'job is', 'jobs are')} late`, 'tasks', { taskScope: 'all' });
+  }
   const awaiting = S.payments.filter(p => p.worker === u.id && p.status === 'recorded');
   if (awaiting.length) add('warn', `Please confirm you received ${awaiting.length} ${plural(awaiting.length, 'payment')}`, 'people', { peopleTab: 'pay' });
   if (can('see_payroll')) {
