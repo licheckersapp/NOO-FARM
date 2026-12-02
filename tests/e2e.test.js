@@ -127,6 +127,11 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await submit(kato, { cat: 'cattle-cows', qty: 1, animal: 'Ear tag 14', problem: 'Mastitis', signs: 'Hard, hot udder', treatment: 'Antibiotic', status: 'treating' }, { photos: '/tmp/cow.png' });
     eq(await ev(kato, "healthyCount(findCat('cattle-cows').cat)"), 37, 'healthy');
     eq(await kato.$$eval('.card.sick img', x => x.length) >= 1, true, 'photo shown');
+    await kato.click('.card.sick .zoom'); await wait(300);
+    const v = await kato.evaluate(() => { const el = document.querySelector('.viewer'); const img = el.querySelector('img'); return { open: !el.hidden, fit: getComputedStyle(img).objectFit, src: !!img.src }; });
+    eq(v.open && v.fit === 'contain' && v.src, true, 'tapping the photo opens the full viewer, uncropped');
+    await kato.evaluate(() => history.back()); await wait(350);
+    eq(await kato.evaluate(() => document.querySelector('.viewer').hidden && ui.view === 'livestock'), true, 'back closes the viewer and stays on the page');
   });
   await check('manager sends the daily report with 2 births: calves go up', async () => {
     await ev(kato, "Acts['liv.report']()");

@@ -21,7 +21,7 @@ function openDoc(id) {
   const acts = [];
   if (d.status !== 'voided' && can('edit_records')) acts.push(btn(`${ico('edit', 14)} Edit details`, 'doc.edit', { id }, 'ghost'));
   if (d.status !== 'voided' && can('void_records')) acts.push(btn('Archive with a reason', 'doc.void', { id }, 'ghost danger-t'));
-  openDrawer(d.title, `${d.kind === 'image' ? photo(d.data, d.title, 'large') : `<div class="photo ph file large">${ico('file', 44)}<span>${esc((d.mime || 'file').split('/').pop().toUpperCase())}</span></div>${d.data ? `<p><a class="btn primary" href="${esc(d.data)}" target="_blank" rel="noopener">Open the document</a></p>` : ''}`}
+  openDrawer(d.title, `${d.kind === 'image' ? zoomable(d.data, d.title, 'large') : `<div class="photo ph file large">${ico('file', 44)}<span>${esc((d.mime || 'file').split('/').pop().toUpperCase())}</span></div>${d.data ? `<p><a class="btn primary" href="${esc(d.data)}" target="_blank" rel="noopener">Open the document</a></p>` : ''}`}
   <p>${badge(esc(d.cat), 'mute')} ${d.priv ? badge(`${ico('lock', 12)} Private`, 'info') : ''} ${d.status === 'voided' ? badge('Archived', 'bad') : ''} ${editedBadge(d)}</p>
   <dl class="facts"><dt>Added by</dt><dd>${person(d.by)}</dd><dt>When</dt><dd>${esc(fmtStamp(d.ts))}</dd>${d.note ? `<dt>Note</dt><dd>${esc(d.note)}</dd>` : ''}${d.voidReason ? `<dt>Archived because</dt><dd>${esc(d.voidReason)}</dd>` : ''}</dl>${historyHtml(d)}<div class="drawer-actions">${acts.join('')}</div>`);
 }

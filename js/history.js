@@ -28,7 +28,7 @@ const AppHistory = (() => {
   function sync() { if (!queued) { queued = true; setTimeout(apply, 0); } }
   function apply() {
     queued = false;
-    if (!ui.authed) return;
+    if (!ui.authed || Viewer.isOpen()) return;
     const cur = history.state, want = step(ui.view, layerNow());
     if (!cur?.noo) return;
     if (cur.edge) {                                    // back was pressed once on the first page
@@ -47,6 +47,7 @@ const AppHistory = (() => {
   window.addEventListener('popstate', e => {
     if (ignorePops) { ignorePops--; return; }
     const st = e.state;
+    if (Viewer.isOpen() && !st?.viewer) { Viewer.close(true); return; }   // back closes the photo first
     if (!ui.authed || !st?.noo) return;
     if (st.edge) {
       exitArmedUntil = Date.now() + EXIT_WINDOW;
@@ -63,5 +64,9 @@ const AppHistory = (() => {
     if (moved) window.scrollTo(0, 0);
   });
 
-  return { start, sync };
+  /* The photo viewer sits above everything, popups included, as its own step. */
+  function pushViewer() { if (ui.authed && history.state?.noo) history.pushState({ ...history.state, viewer: true }, '', location.href); }
+  function popViewer() { if (history.state?.viewer) { ignorePops++; history.back(); } sync(); }
+
+  return { start, sync, pushViewer, popViewer };
 })();

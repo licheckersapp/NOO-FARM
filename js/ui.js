@@ -129,9 +129,109 @@ function beforeAfter(before, after, alt = '') {
 }
 const photo = (src, alt = '', cls = '') => (src ? `<img class="photo ${cls}" src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="photo ph ${cls}">${ico('image', 28)}<span>No photo</span></div>`);
 
-/* A photo that opens bigger when tapped. */
-const zoomable = (src, alt = '', cls = '') => `<button type="button" class="zoom" data-act="photo.zoom" aria-label="Enlarge photo: ${esc(alt)}">${photo(src, alt, cls)}</button>`;
-Acts['photo.zoom'] = (d, e, el) => { const img = $('img', el); if (img) openDrawer(img.alt || 'Photo', `<img class="photo large" src="${img.src}" alt="${esc(img.alt)}">`); };
+/* A photo that opens in the full-screen viewer when tapped. */
+const zoomable = (src, alt = '', cls = '') => src
+  ? `<button type="button" class="zoom" data-act="photo.zoom" aria-label="Open photo: ${esc(alt)}">${photo(src, alt, cls)}</button>`
+  : photo(src, alt, cls);
+/* The other photos of the same record come along, so you can swipe through them:
+   the nearest box marked data-gallery, else the record card, popup or page the photo sits in. */
+Acts['photo.zoom'] = (d, e, el) => {
+  const box = el.closest('[data-gallery], article, .drawer, .modal, #main') || document.body;
+  const imgs = [...box.querySelectorAll('.zoom img')];
+  Viewer.open(imgs.map(i => ({ src: i.src, caption: i.alt })), Math.max(0, imgs.indexOf($('img', el))));
+};
+
+/* ---------- full-screen photo viewer ----------
+   Shows the whole photo, never cropped, on a dark background. Tap or double-tap to zoom in, then drag to look around.
+   Swipe, arrow buttons or arrow keys move between photos. Download saves the photo. Back or Esc closes it. */
+const Viewer = (() => {
+  let el = null, list = [], at = 0, swipe = null;
+  const SWIPE = 60;   // px a finger must travel to change photo
+
+  function build() {
+    el = document.createElement('div');
+    el.className = 'viewer'; el.hidden = true;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Photo viewer');
+    el.innerHTML = `<div class="viewer-bar"><span class="viewer-count"></span><span class="viewer-cap"></span>
+      <button type="button" class="icon-btn" data-v="zoom" aria-label="Zoom in">${ico('zoomin', 22)}</button>
+      <button type="button" class="icon-btn" data-v="save" aria-label="Download photo">${ico('download', 22)}</button>
+      <button type="button" class="icon-btn" data-v="close" aria-label="Close">${ico('x', 24)}</button></div>
+      <div class="viewer-stage"><img alt=""></div>
+      <button type="button" class="viewer-nav prev" data-v="prev" aria-label="Previous photo">${ico('back', 28)}</button>
+      <button type="button" class="viewer-nav next" data-v="next" aria-label="Next photo">${ico('chev', 28)}</button>`;
+    document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-v]');
+      if (b) { ({ close: () => close(), prev: () => go(-1), next: () => go(1), zoom: () => zoom(), save })[b.dataset.v](); return; }
+      if (e.target.tagName === 'IMG') zoom(e);
+      else if (e.target.classList.contains('viewer-stage') && !el.classList.contains('zoomed')) close();   // tap the dark area
+    });
+    const stage = $('.viewer-stage', el);
+    stage.addEventListener('pointerdown', e => { if (!el.classList.contains('zoomed')) swipe = { x: e.clientX, y: e.clientY }; });
+    stage.addEventListener('pointerup', e => {
+      if (!swipe) return;
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
+      if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); go(dx < 0 ? 1 : -1); }
+    });
+    $('img', el).addEventListener('load', () => el.classList.remove('loading'));
+    $('img', el).addEventListener('error', () => { el.classList.remove('loading'); toast('This photo could not be loaded. Check your connection.', 'bad'); });
+  }
+
+  function show() {
+    const p = list[at], img = $('img', el);
+    el.classList.remove('zoomed'); el.classList.add('loading');
+    img.src = p.src; img.alt = p.caption || 'Photo';
+    $('.viewer-cap', el).textContent = p.caption || '';
+    $('.viewer-count', el).textContent = list.length > 1 ? `${at + 1} / ${list.length}` : '';
+    el.classList.toggle('single', list.length < 2);
+  }
+
+  function open(photos, start = 0) {
+    if (!photos.length) return;
+    if (!el) build();
+    list = photos; at = start; show();
+    el.hidden = false; document.body.classList.add('noscroll');
+    AppHistory.pushViewer();
+    $('[data-v="close"]', el).focus();
+  }
+
+  /* fromBack: the phone's back button already removed the history step */
+  function close(fromBack = false) {
+    if (!isOpen()) return;
+    el.hidden = true; $('img', el).removeAttribute('src');
+    if (!$('#overlay').innerHTML) document.body.classList.remove('noscroll');
+    if (!fromBack) AppHistory.popViewer();
+  }
+
+  const go = step => { if (list.length > 1) { at = (at + step + list.length) % list.length; show(); } };
+
+  /* Zoom to two and a half times, centred where the person tapped; tap again to fit the screen. */
+  function zoom(e) {
+    const stage = $('.viewer-stage', el), img = $('img', el);
+    if (el.classList.toggle('zoomed')) {
+      const r = img.getBoundingClientRect(), fx = e ? (e.clientX - r.left) / r.width : 0.5, fy = e ? (e.clientY - r.top) / r.height : 0.5;
+      requestAnimationFrame(() => { stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2; });
+    }
+  }
+
+  async function save() {
+    const p = list[at], name = `noo-${(p.caption || 'photo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'photo'}.jpg`;
+    try {
+      const blob = await (await fetch(p.src)).blob(), url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch { window.open(p.src, '_blank', 'noopener'); }   // the browser could not fetch it: open it so it can be saved from there
+  }
+
+  const isOpen = () => !!el && !el.hidden;
+  document.addEventListener('keydown', e => {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); }
+    if (e.key === 'ArrowRight') go(1);
+    if (e.key === 'ArrowLeft') go(-1);
+  }, true);
+  return { open, close, isOpen };
+})();
 
 /* On a phone, every table turns into a vertical list of cards (see .tbl in app.css). Each cell gets its column name
    from the table header here, once, so no screen has to repeat it. */

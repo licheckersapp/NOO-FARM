@@ -160,7 +160,7 @@ function openPayment(id) {
   if (p.status !== 'voided' && can('void_records')) acts.push(btn('Cancel this payment', 'pay.void', { id }, 'ghost danger-t'));
   openDrawer(`${ugx(p.amount)} to ${w.name}`, `<p>${payBadge(p)} ${editedBadge(p)}</p>
     <dl class="facts"><dt>For</dt><dd>${esc(p.period)}</dd><dt>How</dt><dd>${esc(p.method)}</dd><dt>Transaction ID</dt><dd>${p.txId ? `<code>${esc(p.txId)}</code><br><small class="muted">Find this on the ${p.method === 'Bank' ? 'bank' : 'mobile money'} statement to prove the payment.</small>` : '<span class="muted">Cash: no ID</span>'}</dd>${p.note ? `<dt>Note</dt><dd>${esc(p.note)}</dd>` : ''}</dl>
-    ${p.proof ? `<h4 class="sub">Proof photo</h4><img class="photo" src="${p.proof}" alt="Proof of payment">` : ''}
+    ${p.proof ? `<h4 class="sub">Proof photo</h4>${zoomable(p.proof, 'Proof of payment', 'large')}` : ''}
     <h4 class="sub">Progress</h4><ul class="steps">${steps.join('')}</ul>${historyHtml(p)}<div class="drawer-actions">${acts.join('')}</div>`);
 }
 Acts['pay.confirm'] = async d => { const r = await act('confirm_payment', { p_id: d.id, p_proxy_photo: null }, 'Thank you. Payment confirmed.'); if (r.ok) openPayment(d.id); };

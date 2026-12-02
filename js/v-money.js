@@ -62,7 +62,7 @@ function openFinance(id) {
   openDrawer(`${e.type === 'in' ? 'Money in' : 'Money out'}: ${e.cat}`, `
     <p class="amount ${e.type === 'in' ? 'pos' : ''}">${e.type === 'in' ? '+' : '−'}${ugx(e.amount)}</p><p>${statusBadge(e)} ${isLate(e) ? badge('Late entry', 'info') : ''} ${editedBadge(e)}</p>
     <dl class="facts"><dt>What for</dt><dd>${esc(e.desc)}</dd><dt>Date</dt><dd>${esc(fmtLong(e.date))}${isLate(e) ? ` <small class="muted">(entered ${esc(fmtLong(isoDay(e.createdAt)))})</small>` : ''}</dd><dt>Transaction ID</dt><dd>${e.txId ? `<code>${esc(e.txId)}</code><br><small class="muted">Use this to find the line on the mobile money or bank statement.</small>` : '<span class="muted">Not added</span>'}</dd><dt>Entered by</dt><dd>${person(e.by)}</dd>${e.payId ? '<dt>Linked to</dt><dd>A worker payment (People → Payments)</dd>' : ''}${e.evId ? '<dt>Linked to</dt><dd>A livestock event</dd>' : ''}</dl>
-    ${e.receipt ? `<h4 class="sub">Receipt</h4><img class="photo" src="${e.receipt}" alt="Receipt">` : ''}
+    ${e.receipt ? `<h4 class="sub">Receipt</h4>${zoomable(e.receipt, 'Receipt', 'large')}` : ''}
     <h4 class="sub">Progress</h4><ul class="steps">${steps.join('')}</ul>${historyHtml(e)}
     <div class="drawer-actions">${actions.join('')}</div>`);
 }

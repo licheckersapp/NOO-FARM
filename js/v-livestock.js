@@ -88,7 +88,7 @@ function reportCard(r) {
   <div class="rep-nums"><span><b>${r.snapshot.total}</b><small>animals</small></span><span><b>${r.birthsM + r.birthsF}</b><small>births (${r.birthsM}M ${r.birthsF}F)</small></span></div>
   <ul class="ticks">${done.map(([k, l]) => `<li class="${r.checks[k] ? 'yes' : 'no'}">${r.checks[k] ? '✓' : '✕'} ${l}</li>`).join('')}<li class="${r.water ? 'yes' : 'no'}">${r.water ? '✓' : '✕'} Water available</li><li class="yes">${esc(r.pasture)}</li></ul>
   ${r.treatments ? `<p><b>Treatment:</b> ${esc(r.treatments)}</p>` : ''}${r.comments ? `<p class="quote">${esc(r.comments)}</p>` : ''}
-  ${r.photos?.length ? `<div class="thumbs">${r.photos.map(p => photo(p, 'Report photo')).join('')}</div>` : ''}
+  ${r.photos?.length ? `<div class="thumbs">${r.photos.map(p => zoomable(p, 'Report photo')).join('')}</div>` : ''}
   ${can('edit_records') ? `<div class="card-actions">${btn(`${ico('edit', 14)} Edit`, 'liv.report.edit', { id: r.id }, 'sm ghost')}</div>` : ''}${historyHtml(r)}</article>`;
 }
 

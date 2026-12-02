@@ -38,7 +38,7 @@ function openTask(id) {
   ${t.backNote && t.status === 'todo' ? `<div class="notice bad">${ico('alert', 18)}<span><b>Sent back:</b> ${esc(t.backNote)}</span></div>` : ''}
   <dl class="facts"><dt>Who</dt><dd>${person(t.assignee)}${a?.smartphone === false ? ` ${badge('No smartphone', 'info')}` : ''}</dd><dt>Due</dt><dd>${esc(fmtDay(t.due))} (${esc(rel(diffDays(t.due)))})</dd><dt>Given by</dt><dd>${esc(nameOf(t.by))}</dd>${t.repeat !== 'none' ? `<dt>Repeats</dt><dd>${REPEAT_LABEL[t.repeat]}</dd>` : ''}${t.notes ? `<dt>Details</dt><dd>${esc(t.notes)}</dd>` : ''}<dt>Proof</dt><dd>${t.requireProof ? 'Photo needed' : 'Photo not needed'}</dd></dl>
   ${before && after ? `<h4 class="sub">Before and after</h4>${beforeAfter(before.data, after.data, t.title)}` : t.proof.length ? `<h4 class="sub">Photos</h4>` : ''}
-  ${t.proof.length ? `<div class="proofs">${t.proof.map(p => `<figure>${photo(p.data, `${p.kind} photo`)}<figcaption><b>${p.kind === 'before' ? 'Before' : 'After'}</b> · ${esc(fmtStamp(p.ts))}<br>${p.onBehalf ? `${esc(nameOf(p.by))} for ${esc(firstName(p.onBehalf))}` : esc(nameOf(p.by))}</figcaption></figure>`).join('')}</div>` : ''}
+  ${t.proof.length ? `<div class="proofs">${t.proof.map(p => `<figure>${zoomable(p.data, `${p.kind === 'before' ? 'Before' : 'After'}: ${t.title}`)}<figcaption><b>${p.kind === 'before' ? 'Before' : 'After'}</b> · ${esc(fmtStamp(p.ts))}<br>${p.onBehalf ? `${esc(nameOf(p.by))} for ${esc(firstName(p.onBehalf))}` : esc(nameOf(p.by))}</figcaption></figure>`).join('')}</div>` : ''}
   ${t.status === 'done' ? `<div class="notice ok"><span><b>Confirmed</b> by ${esc(nameOf(t.verifiedBy))} · ${esc(fmtStamp(t.verifiedAt))}</span></div>` : ''}${historyHtml(t)}<div class="drawer-actions">${acts.join('')}</div>`);
 }
 
