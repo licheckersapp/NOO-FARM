@@ -47,7 +47,7 @@ function openTarget(t) {
 function buildShell() {
   const m = me();
   $('#app').innerHTML = `<div class="shell">
-  <aside class="side"><div class="brand"><span class="wm">N<span class="o">O</span><span class="o o2">O</span></span><small>Farm</small></div><nav id="nav" aria-label="Main"></nav>
+  <aside class="side">${brandMark()}<nav id="nav" aria-label="Main"></nav>
     <div class="side-foot"><button class="who-foot" data-act="app.me">${avatar(m.id, 30)}<span><b>${esc(m.name)}</b><br><small class="muted">${esc(ROLES[m.role].label)}</small></span></button></div></aside>
   <div class="main-wrap"><header class="topbar"><button class="icon-btn menu" data-act="app.more" aria-label="Menu">${ico('menu')}</button>
     <div class="search"><span class="s-ico">${ico('search', 18)}</span><input id="search-input" type="search" placeholder="Search animals, money, people, jobs…  ( / )" autocomplete="off" aria-label="Search everything"><div id="search-pop" class="search-pop" hidden></div></div>
@@ -79,7 +79,7 @@ function render() {
   updateChrome();
   $('#main').innerHTML = Views[ui.view]();
   labelTables($('#main'));
-  document.title = `${NAV.find(n => n[0] === ui.view)[1]} · NOO Farm`;
+  document.title = `${NAV.find(n => n[0] === ui.view)[1]} · ${NOO.shortName}`;
   if (ui.view === 'home') animateCounters($('#main'));
   if (ui.view === 'production' && ui.prodTab === 'calc') calcUpdate();
   if (ui.view === 'chat') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
@@ -188,6 +188,9 @@ document.addEventListener('focusout', e => { if (e.target.id === 'search-input')
 
 /* ---------- sign-in: Google, or email and password with a confirmed email. Invite only. ---------- */
 const appUrl = () => location.origin + location.pathname;
+/* The name as a wordmark: OON, with the marigold dot in the second O, and "The Village Farm" under it. */
+const brandMark = (big = false) => `<div class="brand ${big ? 'big' : ''}" aria-label="${esc(NOO.name)}"><span class="wm" aria-hidden="true"><span class="o">O</span><span class="o o2">O</span>N</span><small aria-hidden="true">The Village Farm</small></div>`;
+
 function renderLogin() {
   const a = ui.auth, step = a.step, err = a.error ? `<p class="form-error" role="alert">${esc(a.error)}</p>` : '';
   const back = `<button class="link back" data-act="auth.step" data-k="choose">← Back to sign in</button>`;
@@ -211,8 +214,8 @@ function renderLogin() {
     <form data-auth="details">${field('Your full name', inp('name', { value: m.name === m.email.split('@')[0] ? '' : m.name, required: true, ph: 'First and last name' }))}${field('Your phone number', inp('phone', { type: 'tel', value: m.phone || '', required: true, ph: '+256 7XX XXX XXX' }), 'Used for SMS if you do not use a smartphone.')}
     ${check('smartphone', 'I use a smartphone', m.smartphone)}${err}<button class="btn primary wide-btn">Save and continue</button></form><p class="links"><button class="link" data-act="app.signout">Not you? Sign out</button></p>`; }
   if (step === 'error') inner = `<h2>Could not open the farm</h2><p>${esc(a.error || '')}</p><button class="btn primary wide-btn" data-act="auth.retry">Try again</button>`;
-  $('#app').innerHTML = `<div class="login"><div class="login-art" aria-hidden="true"><div class="giant">NOO</div><div class="glass g1"><b>Livestock</b><small>counted from records</small></div><div class="glass g2"><b>Milk</b><small>litres and money</small></div><div class="glass g3"><b>Proof</b><small>photo-checked work</small></div></div>
-  <main class="login-card"><div class="brand big"><span class="wm">N<span class="o">O</span><span class="o o2">O</span></span><small>Farm</small></div>${inner}</main></div>`;
+  $('#app').innerHTML = `<div class="login"><div class="login-art" aria-hidden="true"><div class="giant">OON</div><div class="glass g1"><b>Livestock</b><small>counted from records</small></div><div class="glass g2"><b>Milk</b><small>litres and money</small></div><div class="glass g3"><b>Proof</b><small>photo-checked work</small></div></div>
+  <main class="login-card">${brandMark(true)}${inner}</main></div>`;
 }
 Acts['auth.step'] = d => { ui.auth = { step: d.k, email: ui.auth.email }; renderLogin(); };
 Acts['auth.retry'] = () => boot();

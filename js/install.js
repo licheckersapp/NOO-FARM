@@ -16,14 +16,14 @@ const Install = (() => {
   const snooze = () => { try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DAYS * 864e5)); } catch { /* private mode: the card simply shows again next time */ } };
 
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; if (ui.authed) showCard(); });
-  window.addEventListener('appinstalled', () => { offer = null; hideCard(); toast('NOO Farm is installed. Open it from your home screen.', 'ok'); });
+  window.addEventListener('appinstalled', () => { offer = null; hideCard(); toast(`${NOO.name} is installed. Open it from your home screen.`, 'ok'); });
 
   function hideCard() { document.getElementById('install-card')?.remove(); }
   function showCard() {
     if (!canInstall() || snoozed() || document.getElementById('install-card')) return;
     const card = document.createElement('aside');
-    card.id = 'install-card'; card.className = 'install-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Install NOO Farm');
-    card.innerHTML = `<img src="icons/icon-192.png" alt="" width="44" height="44"><div class="grow"><b>Install NOO Farm on this ${isIos() ? 'iPhone' : 'device'}</b><small>Opens from the home screen like an app, and still opens with weak signal.</small></div>
+    card.id = 'install-card'; card.className = 'install-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', `Install ${NOO.shortName}`);
+    card.innerHTML = `<img src="icons/icon-192.png" alt="" width="44" height="44"><div class="grow"><b>Install ${NOO.shortName} on this ${isIos() ? 'iPhone' : 'device'}</b><small>Opens from the home screen like an app, and still opens with weak signal.</small></div>
       <div class="install-actions"><button class="btn primary sm" data-act="install.go">Install</button><button class="btn ghost sm" data-act="install.later">Not now</button></div>`;
     document.body.appendChild(card);
   }
@@ -34,10 +34,10 @@ const Install = (() => {
       <li>Open this page in <b>Safari</b>.</li>
       <li>Tap the <b>Share</b> button <span class="share-ico">${SHARE}</span> at the bottom of the screen.</li>
       <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
-      <p class="muted small">NOO Farm then opens from your home screen like an app. If you do not see “Add to Home Screen”, update the iPhone to the newest iOS.</p>`);
+      <p class="muted small">${NOO.shortName} then opens from your home screen like an app. If you do not see “Add to Home Screen”, update the iPhone to the newest iOS.</p>`);
   }
   async function install() {
-    if (installed()) { toast('NOO Farm is already installed on this device.'); return; }
+    if (installed()) { toast(`${NOO.name} is already installed on this device.`); return; }
     if (offer) {
       hideCard(); snooze();   // whatever they choose in the browser's box, do not ask again for a while
       const used = offer; offer = null;   // the browser allows each offer to be used once
@@ -45,7 +45,7 @@ const Install = (() => {
       return;
     }
     if (isIos()) { hideCard(); snooze(); iosSteps(); return; }   // they have the steps now; do not ask again for a while
-    openDrawer('Install NOO Farm', `<p>Open <b>${esc(location.host)}</b> in <b>Chrome</b> on Android, or Chrome or Edge on a computer, and tap <b>Install</b> when it offers.</p>
+    openDrawer(`Install ${NOO.shortName}`, `<p>Open <b>${esc(location.host)}</b> in <b>Chrome</b> on Android, or Chrome or Edge on a computer, and tap <b>Install</b> when it offers.</p>
       <p class="muted small">In Chrome you can also open the ⋮ menu and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>`);
   }
 

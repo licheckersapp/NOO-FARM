@@ -1,4 +1,4 @@
-/* NOO Farm: two calm colours (forest green + cream) and ONE accent (marigold) used only for the main action and key highlights. */
+/* OON The Village Farm: two calm colours (forest green + cream) and ONE accent (marigold) used only for the main action and key highlights. */
 :root{
   --base:#17352A; --base-2:#245240; --neutral:#F5F1E6; --paper:#FCFAF4; --ink:#17221C; --muted:#69746C; --line:#E4DECE;
   --accent:#E9A21B; --accent-ink:#2A1B00;
@@ -460,3 +460,4 @@ tr.picked td{background:#e8f0e9} .unpickable{opacity:.55}
 .mw-head{font-weight:600;font-size:13px;color:var(--muted)} .mw-row.done{color:var(--muted);font-size:14px;padding:6px 0}
 .mw-row input{width:100%;min-width:0}
 .card ul.plain.small li{padding-left:14px;position:relative;line-height:1.45} .card ul.plain.small li::before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.brand{flex-wrap:wrap;row-gap:4px} .brand small{white-space:nowrap}

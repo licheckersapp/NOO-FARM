@@ -166,7 +166,11 @@ http.createServer(async (req, res) => {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 http.createServer((req, res) => {
   const u = new URL(req.url, `http://localhost:${APP_PORT}`), rel = u.pathname === '/' ? '/index.html' : u.pathname;
-  if (rel === '/js/config.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(`'use strict';\nconst NOO = { url: 'http://localhost:${API_PORT}', key: 'local-anon', bucket: 'farm', passwordSignIn: true };\n`); }
+  if (rel === '/js/config.js') {   // the real settings, pointed at this stand-in, with password sign-in on for the test accounts
+    const real = fs.readFileSync(path.join(APP_DIR, 'js/config.js'), 'utf8')
+      .replace(/url: '[^']*'/, `url: 'http://localhost:${API_PORT}'`).replace(/key: '[^']*'/, "key: 'local-anon'").replace(/passwordSignIn: \w+/, 'passwordSignIn: true');
+    res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(real);
+  }
   if (rel === '/sw.js') { res.writeHead(404); return res.end(); }   // no offline cache while testing
   const file = path.join(APP_DIR, path.normalize(rel));
   if (!file.startsWith(APP_DIR) || !fs.existsSync(file)) { res.writeHead(404); return res.end('not found'); }

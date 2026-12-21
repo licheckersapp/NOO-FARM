@@ -134,7 +134,7 @@ Acts['dl.open'] = d => {
       if (range[0] > range[1]) { toast('The "From" date must be before the "To" date.', 'bad'); return false; }
       const table = reportTable(r, range), label = periodLabel(r.date ? f.period : 'all', range);
       if (!table.rows.length) { toast(`No ${r.title.toLowerCase()} in this period.`, 'bad'); return false; }
-      const name = `noo-farm-${slug(r.title)}-${r.date && f.period !== 'all' ? `${range[0]}-to-${range[1]}` : fileStamp()}`;
+      const name = `${NOO.fileName}-${slug(r.title)}-${r.date && f.period !== 'all' ? `${range[0]}-to-${range[1]}` : fileStamp()}`;
       if (f.fmt === 'xlsx') saveBlob(makeXlsx([table]), `${name}.xlsx`);
       if (f.fmt === 'csv') saveBlob(makeCsv(table), `${name}.csv`);
       if (f.fmt === 'pdf' && !printReport([{ ...table, sub: label }])) return false;
@@ -149,7 +149,7 @@ document.addEventListener('change', e => { if (e.target.name === 'period' && e.t
 Acts['dl.backup'] = () => {
   const sheets = REPORTS.filter(r => r.can()).map(r => reportTable(r, periodRange('all'))).filter(t => t.rows.length);
   if (!sheets.length) { toast('There are no records to back up yet.'); return; }
-  saveBlob(makeXlsx(sheets), `noo-farm-backup-${fileStamp()}.xlsx`);
+  saveBlob(makeXlsx(sheets), `${NOO.fileName}-backup-${fileStamp()}.xlsx`);
   toast(`Backup saved: ${sheets.length} ${plural(sheets.length, 'list')}, ${sum(sheets, s => s.rows.length)} records.`, 'ok');
 };
 
@@ -163,14 +163,14 @@ function printReport(tables) {
     <table><thead><tr>${t.cols.map(c => `<th class="${c.type === 'money' || c.type === 'num' ? 'r' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead>
     <tbody>${t.rows.map(r => `<tr>${r.map((v, i) => `<td class="${t.cols[i].type === 'money' || t.cols[i].type === 'num' ? 'r' : ''}">${cell(v, t.cols[i])}</td>`).join('')}</tr>`).join('')}</tbody>
     ${t.totals ? `<tfoot><tr>${t.totals.map((v, i) => `<td class="${t.cols[i].type === 'money' || t.cols[i].type === 'num' ? 'r' : ''}">${cell(v, t.cols[i])}</td>`).join('')}</tr></tfoot>` : ''}</table>`).join('');
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(tables[0].name)} · ${esc(S.settings.farm_name || 'NOO Farm')}</title>
+  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(tables[0].name)} · ${esc(S.settings.farm_name || NOO.name)}</title>
 <style>body{font:12px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17221C;margin:24px}h1{font:700 20px Georgia,serif;margin:0}h2{font:700 16px Georgia,serif;margin:22px 0 2px}
 .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #17352A;padding-bottom:8px}.sub,.meta{color:#69746C;margin:0 0 8px}
 table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border-bottom:1px solid #E4DECE;padding:5px 6px;text-align:left;vertical-align:top}th{background:#E6EFE8;font-weight:600}
 .r{text-align:right;white-space:nowrap}tfoot td{font-weight:700;border-top:2px solid #17352A}@page{margin:14mm}@media print{.noprint{display:none}}
 .noprint{margin:12px 0;padding:10px 14px;background:#FAEFD6;border-radius:10px}</style></head><body>
 <div class="noprint">Choose <b>Save as PDF</b> in the print screen to keep this as a file. <button onclick="print()">Print or save</button></div>
-<div class="top"><h1>${esc(S.settings.farm_name || 'NOO Farm')}</h1><p class="meta">Made by ${esc(me().name)} on ${esc(fmtStamp(new Date().toISOString()))}</p></div>${html}</body></html>`);
+<div class="top"><h1>${esc(S.settings.farm_name || NOO.name)}</h1><p class="meta">Made by ${esc(me().name)} on ${esc(fmtStamp(new Date().toISOString()))}</p></div>${html}</body></html>`);
   w.document.close();
   setTimeout(() => { try { w.focus(); w.print(); } catch { /* the page stays open with its own button */ } }, 400);
   return true;

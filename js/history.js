@@ -59,7 +59,7 @@ const AppHistory = (() => {
     if (!ui.authed || !st?.noo) return;
     if (st.edge) {
       exitArmedUntil = Date.now() + EXIT_WINDOW;
-      toast('Press back again to leave NOO Farm.');
+      toast(`Press back again to leave ${NOO.shortName}.`);
       setTimeout(apply, EXIT_WINDOW + 50);             // no second press: put the guard step back
       return;
     }

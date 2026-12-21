@@ -11,7 +11,7 @@ Views.home = () => {
   const month = totalsFor(approvedLedger().filter(e => inPeriod(e.date, 'month')));
   const waiting = S.ledger.filter(e => e.status === 'pending').length;
 
-  const hero = `<section class="tile hero s8"><div class="giant" aria-hidden="true">NOO</div>
+  const hero = `<section class="tile hero s8"><div class="giant" aria-hidden="true">OON</div>
     <div class="hero-in"><p class="eyebrow">${esc(fmtDay(T))}</p><h1>${esc(hello)}</h1>
     <p class="hero-sum"><b class="num" data-count="${total}">${total}</b> animals across ${S.sections.length} sections${att.length ? ` · <b>${att.length}</b> ${plural(att.length, 'thing needs', 'things need')} attention` : ' · everything is in order'}</p>
     <div class="hero-actions">${can('add_records') ? btn(`${ico('plus', 16)} Daily report`, 'liv.report', {}, 'primary') : ''}${btn(`${ico('search', 16)} Search everything`, 'search.open', {}, 'glass-btn')}</div></div></section>`;

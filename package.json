@@ -2,7 +2,7 @@
   "name": "noo-farm",
   "version": "0.3.0",
   "private": true,
-  "description": "NOO Farm: livestock, milk, money, workers and jobs in one installable app.",
+  "description": "OON The Village Farm: livestock, milk, money, workers and jobs in one installable app.",
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
     "test:e2e": "node tests/e2e.test.js",

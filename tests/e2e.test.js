@@ -415,9 +415,10 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
   await check('downloads: Excel, CSV, PDF page and a full backup', async () => {
     await dad.evaluate(() => { window.__saved = []; window.saveBlob = (b, name) => { const rec = { name, size: b.size }; window.__saved.push(rec); b.slice(0, 2).text().then(t => { rec.head = t; }); }; });
     await go(dad, 'money'); await act(dad, '[data-act="dl.open"][data-k="money"]'); await wait(200);
-    await submit(dad, { k: 'money', period: 'all', fmt: 'xlsx' }); await wait(500);
+    await submit(dad, { k: 'money', period: 'all', fmt: 'xlsx' });
+    await dad.waitForFunction(() => window.__saved.at(-1)?.head !== undefined, { timeout: 5000 });   // reading the file's first bytes takes a moment
     let s = await ev(dad, 'window.__saved.at(-1)');
-    eq(/^noo-farm-money-records-.*\.xlsx$/.test(s.name) && s.head === 'PK', true, 'money as an Excel file');
+    if (!(/^oon-farm-money-records-.*\.xlsx$/.test(s.name) && s.head === 'PK')) throw new Error('excel: ' + JSON.stringify(s));
     const xlsx = await dad.evaluate(async () => { const t = reportTable(reportByKey('money'), periodRange('all')); const b = makeXlsx([t]); return Array.from(new Uint8Array(await b.arrayBuffer())); });
     require('fs').writeFileSync('/tmp/e2e-money.xlsx', Buffer.from(xlsx));
     await act(dad, '[data-act="dl.open"][data-k="money"]'); await wait(200);

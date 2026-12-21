@@ -1,5 +1,5 @@
 'use strict';
-/* The connection to the NOO Farm database (Supabase).
+/* The connection to the farm's database (Supabase).
    - Reading: everything the signed-in person is allowed to see is loaded into `S`, shaped for the screens.
      The database itself decides what each person may see (row level security), so nothing private ever reaches a phone that should not have it.
    - Writing: every change calls a checked database function (`act`). The screens never write tables directly.
@@ -160,7 +160,7 @@ async function loadAll(meId) {
   const results = await Promise.all(LOAD.map(([t, cols, order]) => selectAll(t, cols || '*', order || null)));
   const raw = Object.fromEntries(LOAD.map(([t], i) => [t, results[i]]));
   raw.meId = meId; raw.loadedAt = new Date().toISOString();
-  raw.settings = raw.farm_settings[0] || { farm_name: 'NOO Farm', approval_limit: null };
+  raw.settings = raw.farm_settings[0] || { farm_name: NOO.name, approval_limit: null };
   await signPaths(PHOTO_PATHS(raw));
   if (raw.profiles.some(p => p.id === meId && p.status === 'active')) Snapshot.save(meId, raw);   // members only: opens the app with no signal
   return shape(raw);

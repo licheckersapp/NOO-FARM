@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "NOO Farm",
-  "short_name": "NOO Farm",
-  "description": "Livestock, milk, money, workers and jobs for NOO Farm in one place.",
+  "name": "OON The Village Farm",
+  "short_name": "OON Farm",
+  "description": "Livestock, milk, money, workers and jobs for OON The Village Farm in one place.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -42,14 +42,14 @@
       "sizes": "824x1830",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Sign in to NOO Farm"
+      "label": "Sign in to OON The Village Farm"
     },
     {
       "src": "icons/screens/wide.png",
       "sizes": "1280x800",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "NOO Farm on a computer"
+      "label": "OON The Village Farm on a computer"
     }
   ],
   "shortcuts": [

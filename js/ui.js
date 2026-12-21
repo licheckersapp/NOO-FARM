@@ -288,7 +288,7 @@ const Viewer = (() => {
   }
 
   async function save() {
-    const p = list[at], name = `noo-${(p.caption || 'photo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'photo'}.jpg`;
+    const p = list[at], name = `${NOO.fileName}-${(p.caption || 'photo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'photo'}.jpg`;
     await saveUrl(p.src, name);
   }
 

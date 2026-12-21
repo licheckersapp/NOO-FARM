@@ -34,7 +34,7 @@ Acts['doc.downloadMany'] = async () => {
       used.add(name);
       entries.push({ name, data: new Uint8Array(await (await fetch(d.data)).arrayBuffer()) });
     }
-    saveBlob(makeZip(entries), `noo-farm-files-${today()}.zip`);
+    saveBlob(makeZip(entries), `${NOO.fileName}-files-${today()}.zip`);
     toast(`${ticked.length} files saved as one .zip file.`, 'ok');
   } catch { toast('Some files could not be downloaded. Check your connection and try again.', 'bad'); }
   finally { note.dismiss(); }
