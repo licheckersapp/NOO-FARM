@@ -37,7 +37,7 @@ Views.home = () => {
   const proofTile = proofTask ? `<section class="tile s8"><div class="tile-head"><h3>Latest proof of work</h3><button class="link" data-act="task.open" data-id="${proofTask.id}">Open ${ico('chev', 14)}</button></div><div class="proof-row">${beforeAfter(proofTask.proof.find(p => p.kind === 'before').data, proofTask.proof.find(p => p.kind === 'after').data, proofTask.title)}<div><h4>${esc(proofTask.title)}</h4><p class="muted small">${proofTask.proof.some(p => p.onBehalf) ? `Photos by ${esc(firstName(proofTask.submittedBy))} for ${esc(firstName(proofTask.assignee))}` : `Photos by ${esc(firstName(proofTask.submittedBy))}`} · ${esc(fmtStamp(proofTask.submittedAt))}</p><p>${taskBadge(proofTask)}</p><p class="muted small">Drag the line to compare. This is how you can watch the farm from far away.</p></div></div></section>` : '';
   const photosTile = `<section class="tile s4"><div class="tile-head"><h3>Latest photos</h3><button class="link" data-act="nav" data-view="library">All ${ico('chev', 14)}</button></div><div class="thumbs">${latest.map(d => `<button data-act="doc.open" data-id="${d.id}">${photo(d.data, d.title)}</button>`).join('')}</div></section>`;
 
-  return `<div class="bento">${hero}${attTile}${animals}${milkTile}${money}${tasksTile}${healthTile}${proofTile}${photosTile}</div>`;
+  return `<div class="bento">${hero}${attTile}${chartsTile()}${animals}${milkTile}${money}${tasksTile}${healthTile}${proofTile}${photosTile}</div>`;
 };
 
 /* Small status badges reused on several screens. */
