@@ -44,7 +44,7 @@ Views.settings = () => {
 
   <section class="card"><h3>This device</h3>
     <dl class="facts"><dt>App</dt><dd id="app-version">…</dd><dt>Installed</dt><dd>${Install.installed() ? 'Yes, opened from the home screen' : 'No, running in the browser'}</dd></dl>
-    <div class="card-actions">${Install.installed() ? '' : btn(`${ico('phone', 16)} Install app`, 'install.go', {}, 'ghost')}${btn(`${ico('check', 16)} Check for updates`, 'set.update', {}, 'ghost')}</div></section>
+    <div class="card-actions">${Install.installed() ? '' : btn(`${ico('phone', 16)} Install app`, 'install.go', {}, 'ghost')}${btn(`${ico('check', 16)} Check for updates`, 'set.update', {}, 'ghost')}${btn(`${ico('phone', 16)} Get the app on other devices`, 'install.all', {}, 'ghost')}</div></section>
 
   <section class="card"><h3>Sign out</h3>
     <p class="muted small">Do this on a phone that other people use. Your records stay safe on the farm's account.</p>

@@ -10,6 +10,7 @@ const Install = (() => {
   let offer = null;   // the browser's saved install offer (Android, desktop Chrome/Edge)
 
   const installed = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isAndroid = () => /android/i.test(navigator.userAgent);
   const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const canInstall = () => !installed() && (!!offer || isIos());
   const snoozed = () => { try { return Number(localStorage.getItem(SNOOZE_KEY) || 0) > Date.now(); } catch { return false; } };
@@ -45,11 +46,20 @@ const Install = (() => {
       return;
     }
     if (isIos()) { hideCard(); snooze(); iosSteps(); return; }   // they have the steps now; do not ask again for a while
-    openDrawer(`Install ${NOO.shortName}`, `<p>Open <b>${esc(location.host)}</b> in <b>Chrome</b> on Android, or Chrome or Edge on a computer, and tap <b>Install</b> when it offers.</p>
-      <p class="muted small">In Chrome you can also open the ⋮ menu and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>`);
+    allWays();
+  }
+  /* Every way to get the app, for any device. No app store and no paid account are needed for any of them. */
+  function allWays() {
+    const android = NOO.apkUrl ? `<li><b>Android phone, as an app file</b><br>Download <a href="${esc(NOO.apkUrl)}" rel="noopener">oon-farm.apk</a>, open it, and allow “install unknown apps” for your browser when Android asks. It is the same app as this website, and updates by itself.</li>` : '';
+    openDrawer(`Get ${NOO.shortName} on any device`, `<ol class="install-steps">
+      <li><b>Android phone</b><br>Open <b>${esc(location.host)}</b> in <b>Chrome</b>, open the ⋮ menu and tap <b>Install app</b> (or <b>Add to Home screen</b>).</li>${android}
+      <li><b>iPhone or iPad</b><br>Open the site in <b>Safari</b>, tap <b>Share</b> <span class="share-ico">${SHARE}</span>, then <b>Add to Home Screen</b>.</li>
+      <li><b>Windows, Mac, Linux or Chromebook</b><br>Open the site in <b>Chrome</b> or <b>Edge</b> and click the install icon at the right end of the address bar (or ⋮ → <b>Install ${esc(NOO.shortName)}</b>). It gets its own window and a desktop icon.</li></ol>
+      <p class="muted small">Every way opens the same farm, with the same sign-in. Updates arrive by themselves.</p>`);
   }
 
   Acts['install.go'] = () => install();
   Acts['install.later'] = () => { snooze(); hideCard(); };
-  return { showCard, hideCard, canInstall, installed, install };
+  Acts['install.all'] = () => allWays();
+  return { showCard, hideCard, canInstall, installed, install, allWays, isAndroid };
 })();

@@ -10,4 +10,6 @@ const NOO = {
   /* Email + password sign-in needs an email service for confirmation and reset emails.
      Turn this on once one is connected in Supabase (Authentication → Emails → SMTP). Until then: Google only. */
   passwordSignIn: false,
+  /* The Android app file, built by the "Build the Android app" GitHub action (see android/README.md). */
+  apkUrl: 'https://github.com/licheckersapp/NOO-FARM/releases/latest/download/oon-farm.apk',
 };
