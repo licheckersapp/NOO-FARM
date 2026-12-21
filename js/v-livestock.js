@@ -34,7 +34,8 @@ Views.livestock = () => {
   const nudge = needReport && can('add_records') ? `<div class="notice warn">${ico('alert', 18)}<span>No daily report for ${esc(sec.name)} today yet.</span>${btn('Write it now', 'liv.report', {}, 'sm')}</div>` : '';
 
   let panel = '';
-  if (ui.livTab === 'healthy') panel = healthyPanel(sec, sick);
+  if (ui.livTab === 'animals') panel = animalsPanel(sec);
+  else if (ui.livTab === 'healthy') panel = healthyPanel(sec, sick);
   else if (ui.livTab === 'sick') {
     panel = `${can('add_records') ? `<div class="bar-actions">${btn(`${ico('plus', 16)} Add a sick animal`, 'liv.sick.add', {}, 'sm')}</div>` : ''}${sick.length ? `<div class="cards">${sick.map(sickCard).join('')}</div>` : empty('No sick animals', 'Good news.')}`;
   } else if (ui.livTab === 'sold') panel = soldPanel(sec, sales, top);
@@ -42,7 +43,7 @@ Views.livestock = () => {
     panel = events.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>What happened</th><th>Group</th><th class="r">How many</th><th>Note</th><th>By</th><th></th></tr></thead><tbody>${events.map(e => { const t = EVENT_TYPES[e.type], f = findCat(e.cat); const void_ = e.status === 'voided'; return `<tr class="${void_ ? 'void' : ''}"><td>${esc(fmtDay(e.date))}</td><td>${badge(t.label, t.tone)}${void_ ? ' ' + badge('Cancelled', 'bad') : ''}</td><td>${esc(f.cat.name)}</td><td class="r"><b>${t.sign > 0 ? '+' : '−'}${e.qty}</b></td><td class="note">${esc(e.note)}${e.price && canSeeSale(e) ? `<br><small class="muted">${ugx(e.price)}</small>` : ''}${void_ ? `<br><small class="bad-t">Reason: ${esc(e.voidReason)}</small>` : ''}</td><td>${person(e.by)}</td><td class="r">${editedBadge(e)}${!void_ && can('edit_records') ? `<button class="icon-btn sm" data-act="liv.event.edit" data-id="${e.id}" aria-label="Edit">${ico('edit', 16)}</button>` : ''}${!void_ && can('void_records') ? `<button class="icon-btn sm" data-act="liv.event.void" data-id="${e.id}" aria-label="Cancel record">${ico('ban', 16)}</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : empty('No events yet', 'Births, deaths, sales and purchases will show here.');
   } else panel = reports.length ? `<div class="cards">${reports.map(r => reportCard(r)).join('')}</div>` : empty('No daily reports yet', '');
 
-  const tabItems = [['healthy', `Healthy (${healthyN})`], ['sick', `Sick (${sickN})`], ['sold', `Sold (${sales.length})`], ['events', 'Births, deaths, sales'], ['reports', `Daily reports (${reports.length})`]];
+  const tabItems = [['animals', `Animals with tags (${onFarm(a => a.sec === sec.id).length})`], ['healthy', `Healthy (${healthyN})`], ['sick', `Sick (${sickN})`], ['sold', `Sold (${sales.length})`], ['events', 'Births, deaths, sales'], ['reports', `Daily reports (${reports.length})`]];
   return `${head}${secChips}${countNote}${counters}${nudge}${tabs(tabItems, ui.livTab, 'liv.tab')}<div class="panel">${panel}</div>`;
 };
 
@@ -134,27 +135,40 @@ function salePart(e) {
   ${e ? '' : fileIn('photos', 'Photos of the animals sold', { multiple: true, hint: 'A clear photo of each animal lets the owner see what was sold.' })}
   ${isTop(me().role) ? field('Who can see this sale?', sel('vis', [['owner', `${VIS_LABEL.owner} (private)`], ['team', VIS_LABEL.team]], e?.vis || 'owner'), 'Sharing shows the photos, price and buyer to everyone on the farm. You can change it later.') : lockNote('Only the owner side sees the price and photos of a sale until the owner shares it.')}</div>`;
 }
-function eventForm(sec, e) {
+/* a: a tagged animal this record is about (opened from the animal), so the form starts on its group and it is ticked. */
+function eventForm(sec, e, a) {
   const cats = sec.cats.map(c => [c.id, `${c.name} (now ${catCount(c)})`]);
   const types = Object.entries(EVENT_TYPES).map(([k, v]) => [k, v.label]);
   const moneyOK = can('add_finance') && !e;
-  return `${row2(field('What happened', sel('type', types, e?.type || 'birth', { change: 'liv.type' })), field('Which group', sel('cat', cats, e?.cat)))}
+  const type = e?.type || (a ? 'sale' : 'birth'), cat = e?.cat || a?.cat || sec.cats[0]?.id;
+  return `${row2(field('What happened', sel('type', types, type, { change: 'liv.type' })), field('Which group', sel('cat', cats, cat, { change: 'liv.cat' })))}
+  ${e ? '' : `<div id="tag-part">${eventTagPart(type, cat, a ? [a.id] : [])}</div>`}
   ${row2(field('How many', inp('qty', { type: 'number', min: 1, value: e?.qty || 1, required: true })), field('Date', inp('date', { type: 'date', value: e?.date || today(), max: today(), required: true }), 'A past date is allowed. It will show as a late entry.'))}
   ${field('Note (for a death, write the cause)', area('note', e?.note || '', { rows: 2 }))}
   ${moneyOK ? `<div id="money-part" hidden>${row2(field('Total amount (UGX)', inp('price', { type: 'number', min: 0, inputmode: 'numeric' }), 'Adds a money record automatically.'), field('Transaction ID', inp('tx'), 'From the mobile money or bank message.'))}</div>` : ''}${salePart(e)}`;
 }
-Changes['liv.type'] = v => { const m = $('#money-part'); if (m) m.hidden = !['sale', 'purchase'].includes(v); const p = $('#sale-part'); if (p) p.hidden = v !== 'sale'; };
+Changes['liv.type'] = v => { const m = $('#money-part'); if (m) m.hidden = !['sale', 'purchase'].includes(v); const p = $('#sale-part'); if (p) p.hidden = v !== 'sale'; refreshTagPart(); };
+Changes['liv.cat'] = () => refreshTagPart();
+/* Which tagged animals left (sale, death, out), or the tags of animals that arrived (birth, purchase). */
+function eventTagPart(type, catId, chosen = []) {
+  if (EVENT_TYPES[type].sign < 0) return taggedIn(catId) ? field('Tagged animals that left (optional)', tickList(catId, chosen), 'If you tick animals, the number is how many are ticked.') : '';
+  return `${field(type === 'birth' ? 'Tags for the newborns (optional)' : 'Tags for the new animals (optional)', inp('newTags', { ph: 'UG 120, UG 121' }), 'Separate several tags with commas.')}
+    ${type === 'birth' && onFarm(a => findCat(a.cat)?.sec.id === findCat(catId)?.sec.id && a.sex !== 'm').length ? field("Mother's tag (optional)", tagInput('mother')) : ''}`;
+}
+function refreshTagPart() { const t = $('#tag-part'), f = $('#modal-form'); if (t && f) t.innerHTML = eventTagPart(f.type.value, f.cat.value); }
 
-Acts['liv.event'] = () => {
-  const sec = sectionById(ui.section);
+Acts['liv.event'] = (opt = {}) => {
+  const a = opt.animal && animalById(opt.animal), sec = sectionById(a?.sec || ui.section);
   openModal({
-    title: `Record an event: ${sec.name}`, body: eventForm(sec),
+    title: a ? `${a.tag}: sold, died or left` : `Record an event: ${sec.name}`, body: eventForm(sec, null, a),
     onSubmit: async (d, files) => {
-      const qty = Math.max(1, Math.floor(num(d.qty))), cat = findCat(d.cat)?.cat;
+      const ids = EVENT_TYPES[d.type].sign < 0 ? tickedAnimals() : [];
+      const qty = ids.length || Math.max(1, Math.floor(num(d.qty))), cat = findCat(d.cat)?.cat;
       if (EVENT_TYPES[d.type].sign < 0 && !cat?.counted) { toast(`“${cat?.name}” is not counted yet. The owner records the head count first.`, 'bad'); return false; }
       const r = await record('add_livestock_event', {
         p_category: d.cat, p_type: d.type, p_qty: qty, p_date: d.date, p_note: d.note, p_price: num(d.price) || null, p_tx: d.tx || '',
-        p_buyer: d.buyer || '', p_visibility: d.vis || 'owner',
+        p_buyer: d.buyer || '', p_visibility: d.vis || 'owner', p_animal_ids: ids,
+        p_new_tags: EVENT_TYPES[d.type].sign > 0 ? String(d.newTags || '').split(',').map(normTag).filter(Boolean) : [], p_mother_tag: d.mother || '',
       }, { files: { p_photos: { area: 'sales', list: d.type === 'sale' ? files.photos || [] : [], stamped: true } },
         label: `${EVENT_TYPES[d.type].label}: ${qty} ${cat?.name || ''}`, ok: d.type === 'sale' ? 'Sale saved. The count is updated.' : 'Saved. The count is updated.' });
       return r.ok || false;
@@ -196,10 +210,16 @@ Acts['liv.event.void'] = d => {
 };
 
 /* ----- sick animals ----- */
-function sickForm(sec, s) {
+function sickForm(sec, s, a) {
   const cats = sec.cats.map(c => [c.id, `${c.name} (${healthyCount(c)} healthy)`]);
-  return `${s ? '' : row2(field('Which group', sel('cat', cats)), field('How many animals', inp('qty', { type: 'number', min: 1, value: 1, required: true }), 'Use more than 1 if they have the same sickness.'))}
-  ${field('Name or ear tag (optional)', inp('animal', { value: s?.animal || '', ph: 'Ear tag 14, or “the brown cow”' }))}
+  const tagged = onFarm(x => x.sec === sec.id && !openSick(x)).sort((x, y) => x.tag.localeCompare(y.tag, undefined, { numeric: true }));
+  if (a) return `<input type="hidden" name="animalId" value="${a.id}"><p><b class="atag">${esc(a.tag)}</b> ${esc(a.name)} · ${esc(findCat(a.cat)?.cat.name)}</p>${sickFields(s)}`;
+  return `${s ? '' : `${tagged.length ? field('Tagged animal (optional)', sel('animalId', [['', 'Not tagged, or several animals'], ...tagged.map(x => [x.id, tagLabel(x)])], ''), 'Choosing one fills in its group.') : ''}
+    ${row2(field('Which group', sel('cat', cats)), field('How many animals', inp('qty', { type: 'number', min: 1, value: 1, required: true }), 'Use more than 1 if they have the same sickness.'))}`}
+  ${field('Name or ear tag (optional)', inp('animal', { value: s?.animal || '', ph: 'Ear tag 14, or “the brown cow”' }))}${sickFields(s)}`;
+}
+function sickFields(s) {
+  return `
   ${field('What is wrong? (the disease)', inp('problem', { value: s?.problem || '', required: true, ph: 'Foot rot, ECF, mastitis…', list: 'diseases' }), 'Choose from the list or write your own. If you are not sure, write what you see.')}
   <datalist id="diseases">${DISEASES.map(d => `<option value="${esc(d)}">`).join('')}</datalist>
   ${field('What you can see (signs)', area('signs', s?.signs || '', { rows: 2, ph: 'Limping, not eating, watery eye…' }))}
@@ -207,14 +227,15 @@ function sickForm(sec, s) {
   ${field('Status', sel('status', Object.entries(SICK_STATUS).map(([k, v]) => [k, v[0]]), s?.status || 'treating'))}
   ${fileIn('photos', s ? 'Add a new photo (shows how it is getting on)' : 'Photo of the sick animal', { multiple: true, hint: 'Take it in daylight, close enough to see the problem.' })}`;
 }
-Acts['liv.sick.add'] = () => {
-  const sec = sectionById(ui.section);
+Acts['liv.sick.add'] = (opt = {}) => {
+  const a = opt.animal && animalById(opt.animal), sec = sectionById(a?.sec || ui.section);
   openModal({
-    title: `Add a sick animal: ${sec.name}`, body: sickForm(sec),
+    title: a ? `${a.tag} is sick` : `Add a sick animal: ${sec.name}`, body: sickForm(sec, null, a),
     onSubmit: async (d, files) => {
-      const r = await record('add_sick_case', { p_category: d.cat, p_qty: Math.max(1, Math.floor(num(d.qty))), p_animal: d.animal, p_problem: d.problem,
-        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status }, { files: { p_photos: { area: 'sick', list: files.photos || [] } },
-        label: `Sick: ${d.animal || findCat(d.cat)?.cat?.name || 'animal'}, ${d.problem}`, ok: 'Added. It now counts as under care, not healthy.' });
+      const tagged = d.animalId && animalById(d.animalId);   // a tagged animal: the farm fills in its group and counts one
+      const r = await record('add_sick_case', { p_category: tagged ? tagged.cat : d.cat, p_qty: tagged ? 1 : Math.max(1, Math.floor(num(d.qty))), p_animal: d.animal || '', p_problem: d.problem,
+        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status, p_animal_id: d.animalId || null }, { files: { p_photos: { area: 'sick', list: files.photos || [] } },
+        label: `Sick: ${tagged ? tagged.tag : d.animal || findCat(d.cat)?.cat?.name || 'animal'}, ${d.problem}`, ok: 'Added. It now counts as under care, not healthy.' });
       if (!r.ok) return false;
       ui.livTab = 'sick';
     },

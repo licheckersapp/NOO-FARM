@@ -147,6 +147,7 @@ function buildIndex() {
     add('Livestock', `${sec.icon} ${sec.name}`, `${sectionTotal(sec)} animals`, () => { ui.section = sec.id; go('livestock'); });
     sec.cats.forEach(c => add('Livestock', `${c.name} (${sec.name})`, `${catCount(c)} now`, () => { ui.section = sec.id; go('livestock'); }));
   });
+  S.animals.filter(a => a.status !== 'cancelled').forEach(a => add('Animal', tagLabel(a), `${findCat(a.cat)?.cat.name || ''} · ${ANIMAL_STATUS[a.status][0]}`, () => { ui.section = a.sec; openAnimal(a.id); }, `${a.marks} ${a.breed}`));
   S.events.forEach(e => {
     const f = findCat(e.cat), tab = e.type === 'sale' && e.status !== 'voided' && canSeeSale(e) ? 'sold' : 'events';
     const price = tab === 'sold' && e.price ? `${ugx(e.price)} · ` : '';
@@ -299,10 +300,12 @@ async function enter(session) {
     }
     if (!m.confirmed) { ui.auth = { step: 'details' }; renderLogin(); return; }   // everyone writes their own name and phone first
     const asked = location.hash.slice(1);   // app shortcuts open a section directly, for example #chat
+    const animalLinkHash = location.hash.startsWith('#animal/') ? location.hash : null;   // a scanned farm ear tag
     ui.authed = true; ui.view = asked && allowed(asked) ? asked : 'home'; ui.auth = { step: 'choose' };
     AppHistory.start(ui.view);
     $('#app').innerHTML = ''; render();
     markDelivered(); startLive(); Outbox.flush();
+    if (animalLinkHash) openAnimalFromLink(animalLinkHash);
     setTimeout(() => Install.showCard(), 2500);   // after the home screen has settled, never on top of sign-in
   })().finally(() => { entering = null; });
   return entering;

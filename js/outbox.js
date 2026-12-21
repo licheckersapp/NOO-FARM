@@ -34,8 +34,11 @@ const LocalDb = (() => {
   };
 })();
 
-/* No signal, or the connection dropped half way: the entry should wait, not fail. */
-const isNetworkError = err => !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed|fetch failed|timed? ?out/i.test(String(err?.message || err || ''));
+/* No signal, or the connection dropped half way: the entry should wait, not fail.
+   Only the browsers' own "could not connect" messages count (Chrome, Firefox, Safari), at the start of the message
+   or after "Upload failed:". A refusal by the farm's rules ("Upload failed: You are not allowed…") is not one. */
+const NETWORK_MESSAGE = /(^|:\s*)(failed to fetch|networkerror when attempting to fetch resource|load failed$|network request failed|fetch failed)/i;
+const isNetworkError = err => !navigator.onLine || NETWORK_MESSAGE.test(String(err?.message || err || '').trim());
 
 const Snapshot = {
   save: (user, raw) => LocalDb.put('snapshot', { user, raw, at: new Date().toISOString() }).catch(() => {}),

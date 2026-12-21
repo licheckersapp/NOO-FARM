@@ -73,11 +73,21 @@ function shape(raw) {
       id: e.id, ts: e.created_at, date: e.event_date, cat: e.category_id, type: e.type, qty: e.qty, note: e.note, by: e.created_by,
       status: e.status, voidReason: e.void_reason, vis: e.visibility, ledgerId: e.ledger_id, edits: mapEdits([...(e.edits || []), ...(d?.edits || [])]),
       price: d?.price ?? null, buyer: d?.buyer || '', photos: (d?.photos || []).map(p => fileUrl(p.path)).filter(Boolean), detailsVisible: !!d,
+      animalIds: e.animal_ids || [],
     };
   });
   out.sick = raw.sick_cases.map(s => ({
-    id: s.id, sec: secOfCat[s.category_id], cat: s.category_id, qty: s.qty, animal: s.animal, problem: s.problem, signs: s.signs, treatment: s.treatment,
+    id: s.id, sec: secOfCat[s.category_id], cat: s.category_id, qty: s.qty, animal: s.animal, animalId: s.animal_id, problem: s.problem, signs: s.signs, treatment: s.treatment,
     since: s.since, status: s.status, by: s.created_by, photos: (s.photos || []).map(p => ({ data: fileUrl(p.path), ts: p.at, by: p.by })).filter(p => p.data), edits: mapEdits(s.edits),
+  }));
+  out.animals = raw.animals.map(a => ({
+    id: a.id, tag: a.tag, name: a.name, cat: a.category_id, sec: secOfCat[a.category_id], sex: a.sex, born: a.born_on, mother: a.mother_id, breed: a.breed,
+    marks: a.marks, photo: fileUrl(a.photo_path), note: a.note, status: a.status, arrived: a.arrived_event, left: a.left_event, leftOn: a.left_on,
+    by: a.created_by, ts: a.created_at, edits: mapEdits(a.edits),
+  }));
+  out.moves = raw.group_moves.map(m => ({
+    id: m.id, from: m.from_category, to: m.to_category, sec: secOfCat[m.from_category], qty: m.qty, date: m.move_date, reason: m.reason,
+    animalIds: m.animal_ids || [], status: m.status, voidReason: m.void_reason, by: m.created_by, ts: m.created_at,
   }));
   out.reports = raw.daily_reports.map(r => ({
     id: r.id, sec: r.section_id, date: r.report_date, ts: r.created_at, by: r.created_by, snapshot: { total: r.total_at_report }, birthsM: r.births_m, birthsF: r.births_f,
@@ -144,7 +154,7 @@ function permsFor(list, role, custom) {
 
 const LOAD = [
   ['farm_settings'], ['permissions'], ['profiles'], ['user_perms'], ['invites'], ['join_requests', '*', ['requested_at', 'desc']], ['sections'], ['categories'],
-  ['livestock_events', '*', ['event_date', 'desc']], ['sale_details'], ['sick_cases', '*', ['since', 'desc']], ['daily_reports', '*', ['report_date', 'desc']],
+  ['livestock_events', '*', ['event_date', 'desc']], ['sale_details'], ['animals', '*', ['tag', 'asc']], ['group_moves', '*', ['move_date', 'desc']], ['sick_cases', '*', ['since', 'desc']], ['daily_reports', '*', ['report_date', 'desc']],
   ['health_schedules'], ['health_done'], ['products'], ['price_history'], ['milk_records', '*', ['record_date', 'asc']], ['land_plots'],
   ['ledger', '*', ['entry_date', 'desc']], ['payments', '*', ['paid_on', 'desc']], ['tasks'], ['task_proofs'], ['inventory_items'], ['inventory_issues'],
   ['documents', '*', ['created_at', 'desc']], ['channels'], ['channel_members'], ['messages', '*', ['created_at', 'asc']], ['message_receipts'], ['message_reactions'],
@@ -153,7 +163,7 @@ const LOAD = [
 const PHOTO_PATHS = raw => [
   ...raw.sale_details.flatMap(d => (d.photos || []).map(p => p.path)), ...raw.sick_cases.flatMap(s => (s.photos || []).map(p => p.path)),
   ...raw.daily_reports.flatMap(r => (r.photos || []).map(p => p.path)), ...raw.task_proofs.map(x => x.path), ...raw.documents.map(d => d.path),
-  ...raw.messages.map(m => m.image_path), ...raw.ledger.flatMap(e => e.receipt_paths || []), ...raw.payments.flatMap(p => p.proxy_photos || []),
+  ...raw.messages.map(m => m.image_path), ...raw.animals.map(a => a.photo_path), ...raw.ledger.flatMap(e => e.receipt_paths || []), ...raw.payments.flatMap(p => p.proxy_photos || []),
 ];
 
 async function loadAll(meId) {

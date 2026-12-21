@@ -264,7 +264,7 @@ const Viewer = (() => {
     if (!el) build();
     list = photos; at = start; show();
     el.hidden = false; document.body.classList.add('noscroll');
-    AppHistory.pushViewer();
+    AppHistory.pushFullScreen();
     $('[data-v="close"]', el).focus();
   }
 
@@ -273,7 +273,7 @@ const Viewer = (() => {
     if (!isOpen()) return;
     el.hidden = true; $('img', el).removeAttribute('src');
     if (!$('#overlay').innerHTML) document.body.classList.remove('noscroll');
-    if (!fromBack) AppHistory.popViewer();
+    if (!fromBack) AppHistory.popFullScreen();
   }
 
   const go = step => { if (list.length > 1) { at = (at + step + list.length) % list.length; show(); } };

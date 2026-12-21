@@ -14,6 +14,7 @@ const Last = {
 
 /* ---------- the + button ---------- */
 const QUICK = [
+  { k: 'animal', label: 'Find an animal', hint: 'Scan its ear tag', icon: 'scan', can: () => S.animals.length > 0 || can('add_records'), run: () => Acts['animal.scan']() },
   { k: 'milk', label: 'Milk', hint: 'Morning and evening litres', icon: 'drop', can: () => can('add_records'), run: () => Acts['milk.add']() },
   { k: 'report', label: 'Daily report', hint: 'Births, checks, feeding', icon: 'paw', can: () => can('add_records'), run: () => pickSection('liv.report') },
   { k: 'event', label: 'Birth, death or sale', hint: 'Keeps the count right', icon: 'leaf', can: () => can('add_records'), run: () => pickSection('liv.event') },

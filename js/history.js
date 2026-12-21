@@ -31,7 +31,7 @@ const AppHistory = (() => {
   function sync() { if (!queued) { queued = true; setTimeout(apply, 0); } }
   function apply() {
     queued = false;
-    if (!ui.authed || Viewer.isOpen()) return;
+    if (!ui.authed || fullScreenOpen()) return;
     const cur = history.state, want = step(ui.view, layerNow());
     if (!cur?.noo) return;
     if (cur.edge) {                                    // back was pressed once on the first page
@@ -55,7 +55,8 @@ const AppHistory = (() => {
   window.addEventListener('popstate', e => {
     if (ignorePops) { ignorePops--; sync(); return; }   // our own step back: check whether more needs closing
     const st = e.state;
-    if (Viewer.isOpen() && !st?.viewer) { Viewer.close(true); return; }   // back closes the photo first
+    const top = fullScreenOpen();
+    if (top && !st?.fullscreen) { top.close(true); return; }   // back closes the photo viewer or the camera first
     if (!ui.authed || !st?.noo) return;
     if (st.edge) {
       exitArmedUntil = Date.now() + EXIT_WINDOW;
@@ -73,9 +74,12 @@ const AppHistory = (() => {
     if (moved) window.scrollTo(0, 0);
   });
 
-  /* The photo viewer sits above everything, popups included, as its own step. */
-  function pushViewer() { if (ui.authed && history.state?.noo) history.pushState({ ...history.state, viewer: true }, '', location.href); }
-  function popViewer() { if (history.state?.viewer) { ignorePops++; history.back(); } sync(); }
+  /* Full-screen layers (the photo viewer, the tag scanner) sit above everything, popups included, as their own step.
+     Each has isOpen() and close(fromBack). */
+  const FULL_SCREEN = () => [Viewer, Scanner];
+  const fullScreenOpen = () => FULL_SCREEN().find(x => x.isOpen());
+  function pushFullScreen() { if (ui.authed && history.state?.noo) history.pushState({ ...history.state, fullscreen: true }, '', location.href); }
+  function popFullScreen() { if (history.state?.fullscreen) { ignorePops++; history.back(); } sync(); }
 
-  return { start, sync, pushViewer, popViewer };
+  return { start, sync, pushFullScreen, popFullScreen };
 })();

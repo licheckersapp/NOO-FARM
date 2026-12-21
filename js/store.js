@@ -34,7 +34,9 @@ function historyHtml(rec) {
 const sectionById = id => S.sections.find(s => s.id === id);
 function findCat(catId) { for (const sec of S.sections) { const cat = sec.cats.find(c => c.id === catId); if (cat) return { sec, cat }; } return null; }
 const evDelta = e => (e.status === 'voided' ? 0 : EVENT_TYPES[e.type].sign * e.qty);
-const catCount = cat => cat.base + sum(S.events.filter(e => e.cat === cat.id), evDelta);
+/* Animals in a group = first count + births and purchases − sales, deaths and moves out + moves in from other groups. */
+const moveDelta = (m, catId) => (m.status === 'voided' ? 0 : (m.to === catId ? m.qty : 0) - (m.from === catId ? m.qty : 0));
+const catCount = cat => cat.base + sum(S.events.filter(e => e.cat === cat.id), evDelta) + sum(S.moves.filter(m => m.from === cat.id || m.to === cat.id), m => moveDelta(m, cat.id));
 /* Sick animals are recorded per group, so "healthy" is worked out from the count, never typed. */
 const sickNow = cat => sum(S.sick.filter(s => s.cat === cat.id && s.status !== 'recovered'), s => s.qty || 1);
 const healthyCount = cat => Math.max(0, catCount(cat) - sickNow(cat));

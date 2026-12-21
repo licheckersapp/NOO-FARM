@@ -461,6 +461,38 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await submit(kato, Object.fromEntries(two.flatMap(d => [[`am_${d}`, 20], [`pm_${d}`, 15]])));
     eq((await sql("select count(*)::int n from milk_records where record_date = any($1::date[]) and am = 20 and pm = 15", [two]))[0].n, 2, 'two days of milk saved from one sheet');
   });
+  await check('each animal: tag, scan, birth with tags, move, sale, history', async () => {
+    await go(dad, 'livestock', "ui.section='cattle'; ui.livTab='animals'"); await wait(300);
+    await act(dad, '[data-act="animal.add"]'); await wait(200);
+    await submit(dad, { tag: 'ug 7', cat: 'cattle-cows', name: 'Nakato', sex: 'f', breed: 'Ankole', marks: 'White face' }, { photo: '/tmp/cow.png' });
+    eq((await sql("select count(*)::int n from animals where tag = 'UG7' and photo_path is not null"))[0].n, 1, 'cow tagged with a photo');
+    // the camera is stubbed: scanning "finds" the cow's farm QR link
+    await dad.evaluate(() => { Scanner.scan = async () => tagFromCode(animalLink('UG7')); });
+    await act(dad, '[data-act="animal.scan"]'); await wait(400);
+    eq(await dad.$eval('.drawer', d => d.textContent.includes('UG7') && d.textContent.includes('Nakato') && d.textContent.includes('Tagged UG7')), true, 'scanning opens the cow with her history');
+    await dad.evaluate(() => closeOverlay());
+    // a birth: the calf is tagged and linked to its mother
+    await ev(dad, "Acts['liv.event']()"); await wait(200);
+    await dad.evaluate(() => { const f = document.querySelector('#modal-form'); f.type.value = 'birth'; f.type.dispatchEvent(new Event('change', { bubbles: true })); f.cat.value = 'cattle-female-calves'; f.cat.dispatchEvent(new Event('change', { bubbles: true })); });
+    await wait(100);
+    await submit(dad, { qty: 1, newTags: 'UG 8', mother: 'UG7', note: '' });
+    eq((await sql("select count(*)::int n from animals c join animals m on m.id = c.mother_id where c.tag = 'UG8' and m.tag = 'UG7'"))[0].n, 1, 'calf tagged at birth with its mother');
+    // move the calf to the cows, by ticking it
+    const calf = await ev(dad, "S.animals.find(a => a.tag === 'UG8').id");
+    await ev(dad, `Acts['animal.move']({ id: '${calf}' })`); await wait(200);
+    await dad.evaluate(() => { const f = document.querySelector('#modal-form'); f.to.value = 'cattle-cows'; });
+    await submit(dad, {});
+    eq((await sql("select category_id from animals where tag = 'UG8'"))[0].category_id, 'cattle-cows', 'calf moved with its tag');
+    // sell the cow from her own page: the form starts on her, ticked
+    const cow = await ev(dad, "S.animals.find(a => a.tag === 'UG7').id");
+    await ev(dad, `Acts['animal.leave']({ id: '${cow}' })`); await wait(200);
+    eq(await dad.$eval('#modal-form', f => f.type.value === 'sale' && f.cat.value === 'cattle-cows' && !!f.querySelector('input[name="animal"]:checked')), true, 'the sale form starts on the cow, ticked');
+    await submit(dad, { qty: 5, note: 'Market' });
+    eq(JSON.stringify((await sql("select a.status, e.qty from animals a join livestock_events e on e.id = a.left_event where a.tag = 'UG7'"))[0]), JSON.stringify({ status: 'sold', qty: 1 }), 'exactly that cow was sold');
+    await ev(dad, `openAnimal('${cow}')`); await wait(300);
+    eq(await dad.$eval('.drawer', d => d.textContent.includes('Gave birth to UG8') && d.textContent.includes('Sold')), true, 'her history shows the calf and the sale');
+    await dad.evaluate(() => closeOverlay());
+  });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
     await fresh.evaluate(() => history.back()); await wait(350);
