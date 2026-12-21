@@ -513,6 +513,23 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     const sg = await sql("select signature_path from inventory_issues where note = 'Signed test'");
     if (!sg.length || !/^signatures\//.test(sg[0].signature_path)) throw new Error('no signature saved');
   });
+  await check('farm map: a place, and a report that saves where it was sent from', async () => {
+    await dad.browserContext().overridePermissions('http://localhost:8800', ['geolocation']);
+    await dad.setGeolocation({ latitude: 0.3476, longitude: 32.5825, accuracy: 9 });
+    await ev(dad, "go('map')"); await wait(400);
+    await act(dad, '[data-act="map.add"]'); await wait(600);
+    await act(dad, '#modal-form [data-act="map.here"]');
+    await dad.waitForFunction(() => document.querySelector('#modal-form [name=lat]').value, { timeout: 5000 });
+    await submit(dad, { name: 'Main kraal', kind: 'kraal' }); await wait(800);
+    eq((await sql("select count(*)::int n from farm_places where name = 'Main kraal' and status = 'ok'"))[0].n, 1, 'place saved');
+    eq(await dad.evaluate(() => document.querySelectorAll('#farm-map .leaflet-interactive').length >= 1), true, 'the place shows on the map');
+    // a daily report picks up the location by itself
+    await ev(dad, "ui.section = S.sections[0].id; Acts['liv.report']()"); await wait(300);
+    await dad.waitForFunction(() => document.querySelector('#modal-form [data-gps] [name=lat]').value, { timeout: 5000 });
+    await submit(dad, { comments: 'Report with location' }); await wait(800);
+    const r = (await sql("select lat, lng, gps_acc from daily_reports where comments = 'Report with location'"))[0];
+    eq(`${r.lat}/${r.lng}/${r.gps_acc}`, '0.3476/32.5825/9', 'the report keeps where it was sent from');
+  });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
     await fresh.evaluate(() => history.back()); await wait(350);

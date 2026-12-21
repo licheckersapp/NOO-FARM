@@ -5,13 +5,6 @@
    Scanner.scan() gives back the tag text, or null if the person closed it. */
 
 /* Load a script once, only when it is needed (the code readers are large and most visits never scan). */
-const loadScript = (() => {
-  const done = {};
-  return src => (done[src] ||= new Promise((res, rej) => {
-    const s = Object.assign(document.createElement('script'), { src, onload: res, onerror: () => { delete done[src]; rej(new Error(`Could not load ${src}`)); } });
-    document.head.appendChild(s);
-  }));
-})();
 
 /* A tag as the farm stores it: no spaces, capital letters. A scanned farm QR code holds a link to the animal; take its tag. */
 const normTag = t => String(t || '').replace(/\s+/g, '').toUpperCase();

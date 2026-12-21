@@ -139,3 +139,19 @@ function spark(values, { w = 160, h = 40 } = {}) {
   const pts = values.map((v, i) => `${((i / Math.max(1, values.length - 1)) * w).toFixed(1)},${(h - 4 - ((v - min) / r) * (h - 8)).toFixed(1)}`).join(' ');
   return `<svg viewBox="0 0 ${w} ${h}" class="spark" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
+
+/* Load a script or a style sheet once, only when a screen needs it (scanner, map). */
+const loadScript = (() => {
+  const done = {};
+  return src => (done[src] ||= new Promise((res, rej) => {
+    const s = Object.assign(document.createElement('script'), { src, onload: res, onerror: () => { delete done[src]; rej(new Error(`Could not load ${src}`)); } });
+    document.head.appendChild(s);
+  }));
+})();
+const loadStyle = (() => {
+  const done = {};
+  return href => (done[href] ||= new Promise((res, rej) => {
+    const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: res, onerror: () => { delete done[href]; rej(new Error(`Could not load ${href}`)); } });
+    document.head.appendChild(l);
+  }));
+})();

@@ -54,6 +54,7 @@ Acts['voice.rec'] = async (d, e, el) => {
   $('.vf-body', field).innerHTML = `<span class="rec-dot" aria-hidden="true"></span><b class="vf-time num">0:00</b><button type="button" class="btn primary" data-act="voice.stop">${ico('check', 16)} Stop</button><button type="button" class="btn ghost" data-act="voice.cancel">Cancel</button>`;
   recording.timer = setInterval(tick, 500);
 };
+onOverlayClose.add(() => stopRecording(false));   // never keep the microphone on after a form closes
 Acts['voice.stop'] = () => stopRecording(true);
 Acts['voice.cancel'] = () => stopRecording(false);
 Acts['voice.clear'] = (d, e, el) => { const f = el.closest('[data-blob-field]'); f.blob = null; $('.vf-body', f).innerHTML = voiceIdle(); };

@@ -70,8 +70,10 @@ function openDrawer(title, body, { sub = '' } = {}) {
   labelTables($('#overlay'));
   AppHistory.sync();
 }
+/* Things a form starts that must stop when it closes (microphone, a small map). Each feature adds its own. */
+const onOverlayClose = new Set();
 function closeOverlay() {
-  stopRecording(false);   // never keep the microphone on after a form closes
+  onOverlayClose.forEach(fn => fn());
   overlayToken++;
   formHandler = null;
   $('#overlay').innerHTML = '';

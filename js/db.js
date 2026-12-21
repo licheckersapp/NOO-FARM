@@ -78,13 +78,14 @@ function shape(raw) {
   });
   out.sick = raw.sick_cases.map(s => ({
     id: s.id, sec: secOfCat[s.category_id], cat: s.category_id, qty: s.qty, animal: s.animal, animalId: s.animal_id, problem: s.problem, signs: s.signs, treatment: s.treatment,
-    since: s.since, status: s.status, by: s.created_by, photos: (s.photos || []).map(p => ({ data: fileUrl(p.path), ts: p.at, by: p.by })).filter(p => p.data), voice: fileUrl(s.voice_path), edits: mapEdits(s.edits),
+    since: s.since, status: s.status, by: s.created_by, photos: (s.photos || []).map(p => ({ data: fileUrl(p.path), ts: p.at, by: p.by })).filter(p => p.data), voice: fileUrl(s.voice_path), lat: s.lat, lng: s.lng, edits: mapEdits(s.edits),
   }));
   out.animals = raw.animals.map(a => ({
     id: a.id, tag: a.tag, name: a.name, cat: a.category_id, sec: secOfCat[a.category_id], sex: a.sex, born: a.born_on, mother: a.mother_id, breed: a.breed,
     marks: a.marks, photo: fileUrl(a.photo_path), note: a.note, status: a.status, arrived: a.arrived_event, left: a.left_event, leftOn: a.left_on,
     by: a.created_by, ts: a.created_at, edits: mapEdits(a.edits),
   }));
+  out.places = raw.farm_places.filter(p => p.status === 'ok').map(p => ({ id: p.id, name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, note: p.note, by: p.created_by, ts: p.created_at, edits: mapEdits(p.edits) }));
   out.moves = raw.group_moves.map(m => ({
     id: m.id, from: m.from_category, to: m.to_category, sec: secOfCat[m.from_category], qty: m.qty, date: m.move_date, reason: m.reason,
     animalIds: m.animal_ids || [], status: m.status, voidReason: m.void_reason, by: m.created_by, ts: m.created_at,
@@ -92,7 +93,7 @@ function shape(raw) {
   out.reports = raw.daily_reports.map(r => ({
     id: r.id, sec: r.section_id, date: r.report_date, ts: r.created_at, by: r.created_by, snapshot: { total: r.total_at_report }, birthsM: r.births_m, birthsF: r.births_f,
     treatments: r.treatments, checks: r.checks || {}, pasture: r.pasture, water: r.water, comments: r.comments,
-    photos: (r.photos || []).map(p => fileUrl(p.path)).filter(Boolean), voice: fileUrl(r.voice_path), edits: mapEdits(r.edits),
+    photos: (r.photos || []).map(p => fileUrl(p.path)).filter(Boolean), voice: fileUrl(r.voice_path), lat: r.lat, lng: r.lng, edits: mapEdits(r.edits),
   }));
   const lastDone = {};
   raw.health_done.forEach(h => { if (!lastDone[h.schedule_id] || h.done_on > lastDone[h.schedule_id]) lastDone[h.schedule_id] = h.done_on; });
@@ -117,7 +118,7 @@ function shape(raw) {
     proofs: (p.proxy_photos || []).map(fileUrl).filter(Boolean), signature: fileUrl(p.signature_path), disputeNote: p.dispute_reason, matchedBy: p.matched_by, matchedAt: p.matched_at, voidReason: p.void_reason, edits: mapEdits(p.edits),
   }));
   const proofs = {};
-  raw.task_proofs.forEach(x => (proofs[x.task_id] ||= []).push({ id: x.id, kind: x.kind, data: fileUrl(x.path), by: x.uploaded_by, onBehalf: x.on_behalf_of, ts: x.created_at }));
+  raw.task_proofs.forEach(x => (proofs[x.task_id] ||= []).push({ id: x.id, kind: x.kind, data: fileUrl(x.path), by: x.uploaded_by, onBehalf: x.on_behalf_of, ts: x.created_at, lat: x.lat, lng: x.lng }));
   out.tasks = raw.tasks.filter(t => t.status !== 'cancelled').map(t => ({
     id: t.id, title: t.title, notes: t.notes, assignee: t.assignee, by: t.created_by, due: t.due, priority: t.priority, status: t.status, repeat: t.repeat,
     requireProof: t.require_proof, proof: (proofs[t.id] || []).filter(p => p.data), submittedBy: t.submitted_by, submittedAt: t.submitted_at,
@@ -158,7 +159,7 @@ const LOAD = [
   ['health_schedules'], ['health_done'], ['products'], ['price_history'], ['milk_records', '*', ['record_date', 'asc']], ['land_plots'],
   ['ledger', '*', ['entry_date', 'desc']], ['payments', '*', ['paid_on', 'desc']], ['tasks'], ['task_proofs'], ['inventory_items'], ['inventory_issues'],
   ['documents', '*', ['created_at', 'desc']], ['channels'], ['channel_members'], ['messages', '*', ['created_at', 'asc']], ['message_receipts'], ['message_reactions'],
-  ['notifications', '*', ['created_at', 'desc']], ['audit_log', '*', ['at', 'desc']],
+  ['farm_places', '*', ['name', 'asc']], ['notifications', '*', ['created_at', 'desc']], ['audit_log', '*', ['at', 'desc']],
 ];
 const PHOTO_PATHS = raw => [
   ...raw.sale_details.flatMap(d => (d.photos || []).map(p => p.path)), ...raw.sick_cases.flatMap(s => (s.photos || []).map(p => p.path)),

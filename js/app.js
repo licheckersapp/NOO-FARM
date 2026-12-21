@@ -4,7 +4,7 @@
 const NAV = [
   ['home', 'Home', 'home'], ['livestock', 'Livestock', 'paw'], ['health', 'Health calendar', 'calendar'], ['production', 'Production', 'drop'],
   ['money', 'Money', 'coins', () => can('see_finance')], ['people', 'People', 'users'], ['tasks', 'Jobs', 'check'], ['equipment', 'Equipment', 'box'],
-  ['library', 'Photos and documents', 'image'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
+  ['library', 'Photos and documents', 'image'], ['map', 'Farm map', 'map'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
   ['settings', 'Settings', 'gear'],
 ];
 const TABS = ['home', 'livestock', 'tasks', 'chat'];
@@ -83,6 +83,7 @@ function render() {
   if (ui.view === 'home') animateCounters($('#main'));
   if (ui.view === 'production' && ui.prodTab === 'calc') calcUpdate();
   if (ui.view === 'chat') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
+  if (ui.view === 'map') drawFarmMap();
   AppHistory.sync();
 }
 
