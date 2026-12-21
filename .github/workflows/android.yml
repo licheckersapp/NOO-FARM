@@ -1,5 +1,6 @@
 # Builds the Android app (a Trusted Web Activity around the website) and attaches it to a GitHub release.
-# Needs one repository secret: ANDROID_KEY_PASSWORD (unlocks android/oon-farm.keystore.enc).
+# Needs one repository secret: ANDROID_KEY_PASSWORD, a long password the farm chooses (at least 16 characters).
+# The first run makes the signing key with it; later runs unlock the same key.
 name: Build the Android app
 
 # Run it by hand (Actions → Build the Android app → Run workflow) after changing the android folder.
@@ -14,7 +15,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # to publish the release with the app file
+      contents: write   # to save the locked key and publish the release
+      actions: write    # to put the link file online right after making the key
     steps:
       - uses: actions/checkout@v4
 
@@ -35,14 +37,42 @@ jobs:
           mkdir -p ~/.bubblewrap
           echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_SDK_ROOT\"}" > ~/.bubblewrap/config.json
 
-      - name: Unlock the signing key
+      # The first run makes the farm's signing key, locked with the password in the secret ANDROID_KEY_PASSWORD
+      # (chosen by the farm; nobody else ever sees it). The locked key and the matching assetlinks.json are saved in the repo.
+      - name: Make the signing key (first run only)
+        id: key
         env:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEY_PASSWORD" ]; then echo "::error::Add the repository secret ANDROID_KEY_PASSWORD first."; exit 1; fi
+          if [ -z "$KEY_PASSWORD" ]; then echo "::error::Add the repository secret ANDROID_KEY_PASSWORD first (Settings → Secrets and variables → Actions)."; exit 1; fi
+          if [ ${#KEY_PASSWORD} -lt 16 ]; then echo "::error::ANDROID_KEY_PASSWORD must be at least 16 characters."; exit 1; fi
           printf '%s' "$KEY_PASSWORD" > /tmp/pass
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in android/oon-farm.keystore.enc -out android/oon-farm.keystore -pass file:/tmp/pass
+          if [ ! -f android/oon-farm.keystore.enc ]; then
+            keytool -genkeypair -keystore android/oon-farm.keystore -alias oon-farm -keyalg RSA -keysize 4096 -validity 10000 \
+              -storepass:file /tmp/pass -keypass:file /tmp/pass -dname "CN=OON The Village Farm, O=OON The Village Farm, L=Kampala, C=UG"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in android/oon-farm.keystore -out android/oon-farm.keystore.enc -pass file:/tmp/pass
+            echo "made=yes" >> "$GITHUB_OUTPUT"
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in android/oon-farm.keystore.enc -out android/oon-farm.keystore -pass file:/tmp/pass \
+              || { echo "::error::ANDROID_KEY_PASSWORD does not unlock android/oon-farm.keystore.enc."; exit 1; }
+          fi
+          FP=$(keytool -list -v -keystore android/oon-farm.keystore -storepass:file /tmp/pass -alias oon-farm | sed -n 's/.*SHA256: //p' | head -1)
           rm /tmp/pass
+          PKG=$(jq -r .packageId android/twa-manifest.json)
+          mkdir -p .well-known
+          jq -n --arg pkg "$PKG" --arg fp "$FP" '[{relation:["delegate_permission/common.handle_all_urls"],target:{namespace:"android_app",package_name:$pkg,sha256_cert_fingerprints:[$fp]}}]' > .well-known/assetlinks.json
+          echo "Signing key fingerprint: $FP" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the locked key and the website link file
+        if: steps.key.outputs.made == 'yes'
+        run: |
+          git config user.name "centient"; git config user.email "danmclaston@gmail.com"
+          git add android/oon-farm.keystore.enc .well-known/assetlinks.json
+          git commit -m "Android signing key (locked) and app link file"
+          git push
+          gh workflow run deploy.yml --ref main   # put the link file online so the app opens without an address bar
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Number this version
         working-directory: android

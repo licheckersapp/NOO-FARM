@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir site
           cp -r index.html manifest.webmanifest sw.js css js icons site/
-          cp -r .well-known site/   # lets the Android app open without an address bar
+          if [ -d .well-known ]; then cp -r .well-known site/; fi   # lets the Android app open without an address bar
 
       - name: Create the Pages project the first time
         uses: cloudflare/wrangler-action@v3
