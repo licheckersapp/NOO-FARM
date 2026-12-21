@@ -52,7 +52,7 @@ const tickSvg = s => `<svg width="18" height="14" viewBox="0 0 18 14" fill="none
 const ticks = m => { const s = msgStatus(m); return `<button class="ticks-btn ${s}" data-act="chat.info" data-id="${m.id}" aria-label="${s === 'seen' ? 'Seen' : s === 'delivered' ? 'Delivered' : 'Sent'}. Tap for details">${tickSvg(s)}</button>`; };
 
 const mentionHtml = text => esc(text).replace(/@(\w+)/g, (all, h) => (h === 'all' || S.users.some(u => u.handle === h.toLowerCase()) ? `<span class="mention">@${h}</span>` : all));
-const snippet = m => (m.text ? m.text.slice(0, 70) : m.img ? 'Photo' : '');
+const snippet = m => (m.text ? m.text.slice(0, 70) : m.img ? 'Photo' : m.voice ? 'Voice note' : '');
 const dayLabel = iso => { const d = isoDay(iso); return d === today() ? 'Today' : d === addDays(today(), -1) ? 'Yesterday' : fmtDay(d); };
 const chatStore = () => { ui.chat.drafts ||= {}; ui.chat.last ||= {}; return ui.chat; };
 
@@ -62,7 +62,7 @@ function msgHtml(x, dm) {
   const reacts = Object.entries(x.reactions || {}).filter(([, who]) => who.length);
   const chipsHtml = reacts.length ? `<div class="reacts">${reacts.map(([e, who]) => `<button class="react ${who.includes(S.meId) ? 'mine' : ''}" data-act="chat.react" data-id="${x.id}" data-e="${e}" title="${esc(who.map(firstName).join(', '))}">${e}${who.length > 1 ? `<small>${who.length}</small>` : ''}</button>`).join('')}</div>` : '';
   const picker = ui.chat.picker === x.id ? `<div class="picker" role="menu" aria-label="Choose a reaction">${REACTIONS.map(e => `<button role="menuitem" data-act="chat.react" data-id="${x.id}" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>` : '';
-  return `<div class="msg ${mine ? 'mine' : ''}" id="m-${x.id}">${avatar(x.by, 32)}<div class="bubble-wrap"><div class="bubble">${dm ? '' : mine ? '' : `<b>${esc(firstName(x.by))}</b>`}${quote}${x.text ? `<p>${mentionHtml(x.text)}</p>` : ''}${x.img ? zoomable(x.img, 'Photo sent in chat') : ''}<span class="m-meta">${esc(fmtTime(x.ts))}${mine ? ticks(x) : ''}</span></div>${chipsHtml}${picker}
+  return `<div class="msg ${mine ? 'mine' : ''}" id="m-${x.id}">${avatar(x.by, 32)}<div class="bubble-wrap"><div class="bubble">${dm ? '' : mine ? '' : `<b>${esc(firstName(x.by))}</b>`}${quote}${x.text ? `<p>${mentionHtml(x.text)}</p>` : ''}${x.img ? zoomable(x.img, 'Photo sent in chat') : ''}${x.voice ? `<audio class="m-voice" controls preload="none" src="${esc(x.voice)}" aria-label="Voice note"></audio>` : ''}<span class="m-meta">${esc(fmtTime(x.ts))}${mine ? ticks(x) : ''}</span></div>${chipsHtml}${picker}
   <div class="m-actions"><button class="icon-btn sm" data-act="chat.replyto" data-id="${x.id}" aria-label="Reply">${ico('reply', 16)}</button><button class="icon-btn sm" data-act="chat.picker" data-id="${x.id}" aria-label="React">${ico('smile', 16)}</button></div></div></div>`;
 }
 
@@ -80,7 +80,7 @@ Views.chat = () => {
   msgs.forEach(x => { const d = isoDay(x.ts); if (d !== lastDay) { body += `<div class="day"><span>${esc(dayLabel(x.ts))}</span></div>`; lastDay = d; } body += msgHtml(x, cur.dm); });
   /* Messages kept on this phone with no signal show at the end, marked as waiting. */
   const waiting = Outbox.list().filter(i => i.fn === 'send_message' && i.args.p_channel === cur.id);
-  body += waiting.map(i => `<div class="msg mine waiting">${avatar(S.meId, 32)}<div class="bubble-wrap"><div class="bubble">${i.args.p_body ? `<p>${mentionHtml(i.args.p_body)}</p>` : ''}${i.files.p_image?.list.length ? `<p class="muted small">${ico('camera', 14)} Photo</p>` : ''}</div>
+  body += waiting.map(i => `<div class="msg mine waiting">${avatar(S.meId, 32)}<div class="bubble-wrap"><div class="bubble">${i.args.p_body ? `<p>${mentionHtml(i.args.p_body)}</p>` : ''}${i.files.p_image?.list.length ? `<p class="muted small">${ico('camera', 14)} Photo</p>` : i.files.p_voice?.list.length ? `<p class="muted small">${ico('mic', 14)} Voice note</p>` : ''}</div>
     <small class="meta">${ico('clock', 13)} ${i.problem ? `Not sent: ${esc(i.problem)}` : 'Waiting for signal'}</small></div></div>`).join('');
   const replyTo = st.reply && S.messages.find(m => m.id === st.reply && m.ch === cur.id);
   if (!replyTo) st.reply = null;
@@ -89,7 +89,7 @@ Views.chat = () => {
   <div class="chat ${st.pane === 'thread' ? 'show-thread' : ''}"><aside class="chat-list"><div class="seg chat-tabs" role="tablist">${tabBtn('general', 'General', totalUnread(false))}${tabBtn('private', 'Private', totalUnread(true))}</div>${tab === 'private' ? '<input type="search" id="chat-find" class="chat-find" placeholder="Find a person" aria-label="Find a person">' : ''}<div class="ch-list" role="list">${shown.map(row).join('')}</div></aside>
   <section class="chat-main"><header><button class="icon-btn back" data-act="chat.back" aria-label="Back to all chats">${ico('chev', 20)}</button><span class="grow head-text"><b>${cur.dm ? '' : '# '}${esc(cur.name)}</b><span class="muted small">${cur.dm ? `${ico('lock', 12)} Only you and ${esc(cur.name.split(' ')[0])} can read this` : esc(cur.about)}</span></span></header>
   <div class="msgs" id="msgs">${body || empty('No messages yet', 'Say hello.')}</div>
-  <div class="composer-wrap">${reply}<div class="composer"><div id="mention-pop" class="mention-pop" hidden></div><label class="icon-btn attach" aria-label="Attach photos">${ico('camera', 20)}<input type="file" id="chat-file" accept="image/*" multiple hidden></label><textarea id="chat-input" rows="1" placeholder="Write a message. Type @ to mention someone." aria-label="Message">${esc(st.drafts[cur.id] || '')}</textarea>${btn(ico('send', 18), 'chat.send', {}, 'primary icon-send')}</div><small id="attach-note" class="muted attach-note" hidden></small></div></section></div>`;
+  <div class="composer-wrap">${reply}<div class="composer"><div id="mention-pop" class="mention-pop" hidden></div><button class="icon-btn attach" data-act="chat.voice" aria-label="Record a voice note">${ico('mic', 20)}</button><label class="icon-btn attach" aria-label="Attach photos">${ico('camera', 20)}<input type="file" id="chat-file" accept="image/*" multiple hidden></label><textarea id="chat-input" rows="1" placeholder="Write a message. Type @ to mention someone." aria-label="Message">${esc(st.drafts[cur.id] || '')}</textarea>${btn(ico('send', 18), 'chat.send', {}, 'primary icon-send')}</div><small id="attach-note" class="muted attach-note" hidden></small></div></section></div>`;
 };
 
 /* Redraw the chat but keep the scroll position (so a reaction doesn't jump you to the bottom). */
@@ -127,6 +127,18 @@ Acts['chat.info'] = d => {
 };
 
 let sending = false;
+/* A voice note is its own message, like a photo. It uses the same recorder as the forms. */
+Acts['chat.voice'] = () => {
+  const st = chatStore(), ch = st.ch, reply = st.reply && S.messages.find(m => m.id === st.reply && m.ch === ch);
+  openModal({ title: 'Voice note', submit: 'Send', body: voiceField('voice', 'Record, listen, then send'),
+    onSubmit: async (f, files) => {
+      if (!files.voice?.length) { toast('Record something first.', 'bad'); return false; }
+      const r = await record('send_message', { p_channel: ch, p_body: '', p_reply_to: reply?.id || null },
+        { files: { p_voice: { area: 'voice', list: files.voice, one: true } }, label: 'Message: a voice note', ok: 'Voice note sent.' });
+      if (!r.ok) return false;
+      st.reply = null;
+    } });
+};
 Acts['chat.send'] = async () => {
   const box = $('#chat-input'), files = [...($('#chat-file')?.files || [])].slice(0, MAX_FILES); if (!box || sending) return;
   const text = box.value.trim(); if (!text && !files.length) return;

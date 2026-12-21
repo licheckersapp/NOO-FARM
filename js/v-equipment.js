@@ -22,7 +22,7 @@ function openItem(id) {
   const [tone, label] = invState(i);
   openDrawer(i.name, `<p>${badge(label, tone)} ${expiryBadge(i)} ${editedBadge(i)}</p>
   <dl class="facts"><dt>Should be</dt><dd>${i.expected} ${esc(i.unit)}</dd><dt>Last counted</dt><dd>${i.counted} on ${esc(fmtStamp(i.checkedAt))} by ${esc(nameOf(i.checkedBy))}<br><small class="muted">The count includes what people have taken out.</small></dd><dt>Kept at</dt><dd>${esc(i.location)}</dd><dt>Condition</dt><dd>${esc(i.condition)}</dd>${i.expiry ? `<dt>Expires</dt><dd>${esc(fmtLong(i.expiry))}</dd>` : ''}</dl>
-  <h4 class="sub">Who has it</h4>${i.issued.length ? `<ul class="mini">${i.issued.map(x => `<li><span class="grow">${person(x.user)} · ${x.qty} ${esc(i.unit)}<br><small class="muted">since ${esc(fmtLong(isoDay(x.ts)))}${x.note ? ' · ' + esc(x.note) : ''}</small></span>${can('manage_inventory') ? btn('Returned', 'inv.return', { id: x.id }, 'sm ghost') : ''}</li>`).join('')}</ul>` : '<p class="muted">Nobody. It is all in the store.</p>'}${historyHtml(i)}
+  <h4 class="sub">Who has it</h4>${i.issued.length ? `<ul class="mini">${i.issued.map(x => `<li><span class="grow">${person(x.user)} · ${x.qty} ${esc(i.unit)}<br><small class="muted">since ${esc(fmtLong(isoDay(x.ts)))}${x.note ? ' · ' + esc(x.note) : ''}</small>${signImage(x.signature, `Signed by ${firstName(x.user)}`)}</span>${can('manage_inventory') ? btn('Returned', 'inv.return', { id: x.id }, 'sm ghost') : ''}</li>`).join('')}</ul>` : '<p class="muted">Nobody. It is all in the store.</p>'}${historyHtml(i)}
   <div class="drawer-actions">${can('manage_inventory') ? btn('Give to someone', 'inv.issue', { id }, 'primary') : ''}${can('manage_inventory') ? btn(`${ico('edit', 14)} Edit`, 'inv.edit', { id }, 'ghost') : ''}</div>`);
 }
 function itemForm(i) {
@@ -41,8 +41,8 @@ Acts['inv.edit'] = d => {
 };
 Acts['inv.issue'] = d => {
   const i = S.inventory.find(x => x.id === d.id);
-  openModal({ title: `Give ${i.name} to someone`, submit: 'Give', body: `${field('Who', sel('user', activeUsers().filter(u => u.role !== 'developer').map(u => [u.id, u.name])))}${field(`How many (${i.unit})`, inp('qty', { type: 'number', min: 1, value: 1, required: true }))}${field('Note', inp('note', { ph: 'For slashing the north pasture' }))}`,
-    onSubmit: async f => (await record('issue_item', { p_id: i.id, p_person: f.user, p_qty: num(f.qty), p_note: f.note }, { label: `Gave ${num(f.qty)} ${i.unit} of ${i.name} to ${nameOf(f.user)}`, ok: 'Recorded.' })).ok || false });
+  openModal({ title: `Give ${i.name} to someone`, submit: 'Give', body: `${field('Who', sel('user', activeUsers().filter(u => u.role !== 'developer').map(u => [u.id, u.name])))}${field(`How many (${i.unit})`, inp('qty', { type: 'number', min: 1, value: 1, required: true }))}${field('Note', inp('note', { ph: 'For slashing the north pasture' }))}${signField('signature', 'Signature of the person taking it (optional)')}`,
+    onSubmit: async (f, files) => (await record('issue_item', { p_id: i.id, p_person: f.user, p_qty: num(f.qty), p_note: f.note }, { files: { p_signature: { area: 'signatures', list: files.signature || [], one: true } }, label: `Gave ${num(f.qty)} ${i.unit} of ${i.name} to ${nameOf(f.user)}`, ok: 'Recorded.' })).ok || false });
 };
 Acts['inv.return'] = async d => {
   const item = S.inventory.find(i => i.issued.some(x => x.id === d.id));

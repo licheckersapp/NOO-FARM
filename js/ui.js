@@ -71,6 +71,7 @@ function openDrawer(title, body, { sub = '' } = {}) {
   AppHistory.sync();
 }
 function closeOverlay() {
+  stopRecording(false);   // never keep the microphone on after a form closes
   overlayToken++;
   formHandler = null;
   $('#overlay').innerHTML = '';
@@ -83,6 +84,8 @@ document.addEventListener('submit', async e => {
   const form = e.target, data = Object.fromEntries(new FormData(form).entries());
   const files = {};
   $$('input[type=file]', form).forEach(i => { files[i.name] = [...i.files]; delete data[i.name]; });
+  // recorded or drawn files (voice notes, signatures) are kept on their field, see voice.js
+  $$('[data-blob-field]', form).forEach(f => { files[f.dataset.blobField] = f.blob ? [f.blob] : []; });
   $$('input[type=checkbox]', form).forEach(c => { data[c.name] = c.checked; });
   const token = overlayToken, handler = formHandler;
   const submitBtn = $('button[type=submit]', form); if (submitBtn) submitBtn.disabled = true;

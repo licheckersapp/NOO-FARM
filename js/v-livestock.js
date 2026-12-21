@@ -64,7 +64,7 @@ function sickCard(s) {
   return `<article class="card sick ${s.status}">${last ? `<div class="sick-photo">${zoomable(last.data, `Photo of ${sickTitle(s)}`)}<small class="muted">Latest photo, ${esc(fmtDay(isoDay(last.ts)))}</small>${photos.length > 1 ? `<div class="thumbs mini">${photos.slice(0, -1).map(p => zoomable(p.data, 'Earlier photo')).join('')}</div>` : ''}</div>` : noPhoto()}
   <div class="tile-head"><h4>${esc(sickTitle(s))}</h4>${badge(stLabel, stTone)}</div>
   <p class="disease"><span class="muted small">What is wrong</span><br><b>${esc(s.problem)}</b></p>
-  ${s.signs ? `<p class="small"><span class="muted">Signs:</span> ${esc(s.signs)}</p>` : ''}<p><b>Treatment:</b> ${esc(s.treatment)}</p>
+  ${s.signs ? `<p class="small"><span class="muted">Signs:</span> ${esc(s.signs)}</p>` : ''}<p><b>Treatment:</b> ${esc(s.treatment)}</p>${voicePlayer(s.voice)}
   <p class="muted small">Since ${esc(fmtDay(s.since))} · noted by ${esc(firstName(s.by))} ${editedBadge(s)}</p>
   ${can('edit_records') ? `<div class="card-actions">${btn('Update or add photo', 'liv.sick.edit', { id: s.id }, 'sm ghost')}</div>` : ''}${historyHtml(s)}</article>`;
 }
@@ -89,7 +89,7 @@ function reportCard(r) {
   <div class="rep-nums"><span><b>${r.snapshot.total}</b><small>animals</small></span><span><b>${r.birthsM + r.birthsF}</b><small>births (${r.birthsM}M ${r.birthsF}F)</small></span></div>
   <ul class="ticks">${done.map(([k, l]) => `<li class="${r.checks[k] ? 'yes' : 'no'}">${r.checks[k] ? '✓' : '✕'} ${l}</li>`).join('')}<li class="${r.water ? 'yes' : 'no'}">${r.water ? '✓' : '✕'} Water available</li><li class="yes">${esc(r.pasture)}</li></ul>
   ${r.treatments ? `<p><b>Treatment:</b> ${esc(r.treatments)}</p>` : ''}${r.comments ? `<p class="quote">${esc(r.comments)}</p>` : ''}
-  ${r.photos?.length ? `<div class="thumbs">${r.photos.map(p => zoomable(p, 'Report photo')).join('')}</div>` : ''}
+  ${r.photos?.length ? `<div class="thumbs">${r.photos.map(p => zoomable(p, 'Report photo')).join('')}</div>` : ''}${voicePlayer(r.voice)}
   ${can('edit_records') ? `<div class="card-actions">${btn(`${ico('edit', 14)} Edit`, 'liv.report.edit', { id: r.id }, 'sm ghost')}</div>` : ''}${historyHtml(r)}</article>`;
 }
 
@@ -225,7 +225,8 @@ function sickFields(s) {
   ${field('What you can see (signs)', area('signs', s?.signs || '', { rows: 2, ph: 'Limping, not eating, watery eye…' }))}
   ${field('Treatment given', inp('treatment', { value: s?.treatment || '', required: true, ph: 'Penicillin…' }))}
   ${field('Status', sel('status', Object.entries(SICK_STATUS).map(([k, v]) => [k, v[0]]), s?.status || 'treating'))}
-  ${fileIn('photos', s ? 'Add a new photo (shows how it is getting on)' : 'Photo of the sick animal', { multiple: true, hint: 'Take it in daylight, close enough to see the problem.' })}`;
+  ${fileIn('photos', s ? 'Add a new photo (shows how it is getting on)' : 'Photo of the sick animal', { multiple: true, hint: 'Take it in daylight, close enough to see the problem.' })}
+  ${s ? '' : voiceField('voice', 'Voice note: say what you see')}`;
 }
 Acts['liv.sick.add'] = (opt = {}) => {
   const a = opt.animal && animalById(opt.animal), sec = sectionById(a?.sec || ui.section);
@@ -234,7 +235,7 @@ Acts['liv.sick.add'] = (opt = {}) => {
     onSubmit: async (d, files) => {
       const tagged = d.animalId && animalById(d.animalId);   // a tagged animal: the farm fills in its group and counts one
       const r = await record('add_sick_case', { p_category: tagged ? tagged.cat : d.cat, p_qty: tagged ? 1 : Math.max(1, Math.floor(num(d.qty))), p_animal: d.animal || '', p_problem: d.problem,
-        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status, p_animal_id: d.animalId || null }, { files: { p_photos: { area: 'sick', list: files.photos || [] } },
+        p_signs: d.signs, p_treatment: d.treatment, p_status: d.status, p_animal_id: d.animalId || null }, { files: { p_photos: { area: 'sick', list: files.photos || [] }, p_voice: { area: 'voice', list: files.voice || [], one: true } },
         label: `Sick: ${tagged ? tagged.tag : d.animal || findCat(d.cat)?.cat?.name || 'animal'}, ${d.problem}`, ok: 'Added. It now counts as under care, not healthy.' });
       if (!r.ok) return false;
       ui.livTab = 'sick';
@@ -273,7 +274,8 @@ function reportForm(sec, r) {
   ${r ? '' : row2(field('Births today: males', inp('bm', { type: 'number', min: 0, value: 0 })), field('Births today: females', inp('bf', { type: 'number', min: 0, value: 0 })))}
   <fieldset class="checks"><legend>Done today</legend>${check('kraal', 'Kraal swept', c.kraal)}${check('clean', 'Cleanliness', c.clean)}${check('calves', 'Calf check', c.calves)}${check('feed', 'Feed-out hours kept', c.feed)}${check('water', 'Water available', r ? r.water : true)}</fieldset>
   ${field('Treatment given', area('treatments', r?.treatments || '', { rows: 3, ph: 'Which animal, which medicine, for what.' }))}${field('Comments', area('comments', r?.comments || '', { rows: 3, ph: 'Anything the owner should know.' }))}
-  ${r ? '' : fileIn('photos', 'Photos (optional)', { multiple: true })}`;
+  ${r ? '' : fileIn('photos', 'Photos (optional)', { multiple: true })}
+  ${r ? '' : voiceField('voice', 'Voice note (optional)')}`;
 }
 Acts['liv.report'] = () => {
   const sec = sectionById(ui.section);
@@ -282,7 +284,7 @@ Acts['liv.report'] = () => {
     onSubmit: async (d, files) => {
       const r = await record('add_daily_report', { p_section: sec.id, p_date: d.date, p_births_m: Math.max(0, Math.floor(num(d.bm))), p_births_f: Math.max(0, Math.floor(num(d.bf))),
         p_treatments: d.treatments, p_checks: { kraal: d.kraal, clean: d.clean, calves: d.calves, feed: d.feed }, p_pasture: d.pasture, p_water: d.water,
-        p_comments: d.comments }, { files: { p_photos: { area: 'reports', list: files.photos || [] } }, label: `Daily report: ${sec.name}, ${fmtDay(d.date)}`, ok: 'Report sent.' });
+        p_comments: d.comments }, { files: { p_photos: { area: 'reports', list: files.photos || [] }, p_voice: { area: 'voice', list: files.voice || [], one: true } }, label: `Daily report: ${sec.name}, ${fmtDay(d.date)}`, ok: 'Report sent.' });
       if (!r.ok) return false;
       ui.livTab = 'reports';
     },

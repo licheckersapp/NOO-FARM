@@ -14,7 +14,7 @@ async function check(name, fn) { try { await fn(); ok.push('ok   ' + name); } ca
 const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
 
 (async () => {
-  const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new' });
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'], headless: 'new' });
   const errors = [];
   async function person(email, password) {
     const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
@@ -187,7 +187,7 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
   });
   await check('Sarah confirms she received it; the owner matches it to the statement', async () => {
     const payId = (await sql('select id from payments where worker_id=$1', [sarahId]))[0].id;
-    await ev(sarah, `reload().then(()=>openPayment('${payId}'))`); await wait(400); await act(sarah, '[data-act="pay.confirm"]'); await wait(600);
+    await ev(sarah, `reload().then(()=>openPayment('${payId}'))`); await wait(400); await act(sarah, '[data-act="pay.confirm"]'); await wait(250); await submit(sarah, {}); await wait(700);   // signing is optional
     await ev(dad, `reload().then(()=>openPayment('${payId}'))`); await wait(400); await act(dad, '[data-act="pay.match"]'); await wait(600);
     eq((await sql('select status from payments where id=$1', [payId]))[0].status, 'matched', 'matched');
   });
@@ -492,6 +492,26 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     await ev(dad, `openAnimal('${cow}')`); await wait(300);
     eq(await dad.$eval('.drawer', d => d.textContent.includes('Gave birth to UG8') && d.textContent.includes('Sold')), true, 'her history shows the calf and the sale');
     await dad.evaluate(() => closeOverlay());
+  });
+  await check('voice note in chat and a signature for equipment', async () => {
+    await ev(dad, "go('chat')"); await wait(300);
+    await act(dad, '[data-act="chat.voice"]'); await wait(200);
+    await act(dad, '#modal-form [data-act="voice.rec"]'); await wait(1600);
+    await act(dad, '#modal-form [data-act="voice.stop"]');
+    await dad.waitForFunction(() => document.querySelector('#modal-form [data-blob-field]')?.blob, { timeout: 5000 });
+    await submit(dad, {}); await wait(900);
+    const v = await sql("select voice_path from messages where voice_path is not null order by created_at desc limit 1");
+    if (!v.length || !/^voice\//.test(v[0].voice_path)) throw new Error('no voice note saved');
+    eq(await dad.evaluate(() => !!document.querySelector('audio.m-voice')), true, 'the voice note plays in the chat');
+    // the person taking equipment signs on the screen
+    const item = await ev(dad, 'S.inventory[0].id'), taker = await ev(dad, "activeUsers().find(u => u.role === 'worker').id");
+    await ev(dad, `Acts['inv.issue']({ id: '${item}' })`); await wait(250);
+    const pad = await dad.$('#modal-form canvas.sign-pad'), b = await pad.boundingBox();
+    await dad.mouse.move(b.x + 20, b.y + 30); await dad.mouse.down(); await dad.mouse.move(b.x + 120, b.y + 60, { steps: 8 }); await dad.mouse.move(b.x + 200, b.y + 25, { steps: 8 }); await dad.mouse.up();
+    await dad.waitForFunction(() => document.querySelector('#modal-form [data-blob-field]')?.blob, { timeout: 5000 });
+    await submit(dad, { user: taker, qty: 1, note: 'Signed test' }); await wait(900);
+    const sg = await sql("select signature_path from inventory_issues where note = 'Signed test'");
+    if (!sg.length || !/^signatures\//.test(sg[0].signature_path)) throw new Error('no signature saved');
   });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');

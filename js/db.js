@@ -78,7 +78,7 @@ function shape(raw) {
   });
   out.sick = raw.sick_cases.map(s => ({
     id: s.id, sec: secOfCat[s.category_id], cat: s.category_id, qty: s.qty, animal: s.animal, animalId: s.animal_id, problem: s.problem, signs: s.signs, treatment: s.treatment,
-    since: s.since, status: s.status, by: s.created_by, photos: (s.photos || []).map(p => ({ data: fileUrl(p.path), ts: p.at, by: p.by })).filter(p => p.data), edits: mapEdits(s.edits),
+    since: s.since, status: s.status, by: s.created_by, photos: (s.photos || []).map(p => ({ data: fileUrl(p.path), ts: p.at, by: p.by })).filter(p => p.data), voice: fileUrl(s.voice_path), edits: mapEdits(s.edits),
   }));
   out.animals = raw.animals.map(a => ({
     id: a.id, tag: a.tag, name: a.name, cat: a.category_id, sec: secOfCat[a.category_id], sex: a.sex, born: a.born_on, mother: a.mother_id, breed: a.breed,
@@ -92,7 +92,7 @@ function shape(raw) {
   out.reports = raw.daily_reports.map(r => ({
     id: r.id, sec: r.section_id, date: r.report_date, ts: r.created_at, by: r.created_by, snapshot: { total: r.total_at_report }, birthsM: r.births_m, birthsF: r.births_f,
     treatments: r.treatments, checks: r.checks || {}, pasture: r.pasture, water: r.water, comments: r.comments,
-    photos: (r.photos || []).map(p => fileUrl(p.path)).filter(Boolean), edits: mapEdits(r.edits),
+    photos: (r.photos || []).map(p => fileUrl(p.path)).filter(Boolean), voice: fileUrl(r.voice_path), edits: mapEdits(r.edits),
   }));
   const lastDone = {};
   raw.health_done.forEach(h => { if (!lastDone[h.schedule_id] || h.done_on > lastDone[h.schedule_id]) lastDone[h.schedule_id] = h.done_on; });
@@ -114,7 +114,7 @@ function shape(raw) {
   out.payments = raw.payments.map(p => ({
     id: p.id, worker: p.worker_id, amount: p.amount, paidOn: p.paid_on, time: (p.paid_time || '').slice(0, 5), period: p.period, method: p.method, txId: p.tx_id,
     note: p.note, recordedAt: p.created_at, by: p.created_by, status: p.status, confirmedAt: p.confirmed_at, confirmedBy: p.confirmed_by, confirmMode: p.confirm_mode,
-    proofs: (p.proxy_photos || []).map(fileUrl).filter(Boolean), disputeNote: p.dispute_reason, matchedBy: p.matched_by, matchedAt: p.matched_at, voidReason: p.void_reason, edits: mapEdits(p.edits),
+    proofs: (p.proxy_photos || []).map(fileUrl).filter(Boolean), signature: fileUrl(p.signature_path), disputeNote: p.dispute_reason, matchedBy: p.matched_by, matchedAt: p.matched_at, voidReason: p.void_reason, edits: mapEdits(p.edits),
   }));
   const proofs = {};
   raw.task_proofs.forEach(x => (proofs[x.task_id] ||= []).push({ id: x.id, kind: x.kind, data: fileUrl(x.path), by: x.uploaded_by, onBehalf: x.on_behalf_of, ts: x.created_at }));
@@ -124,7 +124,7 @@ function shape(raw) {
     backNote: t.sent_back_note || '', verifiedBy: t.verified_by, verifiedAt: t.verified_at, edits: mapEdits(t.edits),
   }));
   const issued = {};
-  raw.inventory_issues.filter(i => !i.returned_at).forEach(i => (issued[i.item_id] ||= []).push({ id: i.id, user: i.person, qty: num(i.qty), ts: i.issued_at, note: i.note }));
+  raw.inventory_issues.filter(i => !i.returned_at).forEach(i => (issued[i.item_id] ||= []).push({ id: i.id, user: i.person, qty: num(i.qty), ts: i.issued_at, note: i.note, signature: fileUrl(i.signature_path) }));
   out.inventory = raw.inventory_items.map(i => ({
     id: i.id, name: i.name, cat: i.category, unit: i.unit, expected: num(i.expected), counted: num(i.counted), location: i.location, condition: i.condition,
     expiry: i.expiry || '', checkedAt: i.checked_at, checkedBy: i.checked_by, issued: issued[i.id] || [], edits: mapEdits(i.edits),
@@ -139,7 +139,7 @@ function shape(raw) {
   raw.message_receipts.forEach(r => { const x = (receipts[r.message_id] ||= { delivered: {}, seen: {} }); x.delivered[r.user_id] = r.delivered_at; if (r.seen_at) x.seen[r.user_id] = r.seen_at; });
   raw.message_reactions.forEach(r => { ((reactions[r.message_id] ||= {})[r.emoji] ||= []).push(r.user_id); });
   out.messages = raw.messages.map(m => ({
-    id: m.id, ch: m.channel_id, by: m.sender, ts: m.created_at, text: m.body, img: fileUrl(m.image_path), replyTo: m.reply_to, mentions: m.mentions || [],
+    id: m.id, ch: m.channel_id, by: m.sender, ts: m.created_at, text: m.body, img: fileUrl(m.image_path), voice: fileUrl(m.voice_path), replyTo: m.reply_to, mentions: m.mentions || [],
     reactions: reactions[m.id] || {}, delivered: receipts[m.id]?.delivered || {}, seen: receipts[m.id]?.seen || {},
   }));
   out.notes = raw.notifications.filter(n => !n.cleared_at).map(n => ({ id: n.id, ts: n.created_at, to: n.to_user, text: n.text, go: n.target, read: !!n.read_at, sms: n.sms }));
@@ -164,6 +164,7 @@ const PHOTO_PATHS = raw => [
   ...raw.sale_details.flatMap(d => (d.photos || []).map(p => p.path)), ...raw.sick_cases.flatMap(s => (s.photos || []).map(p => p.path)),
   ...raw.daily_reports.flatMap(r => (r.photos || []).map(p => p.path)), ...raw.task_proofs.map(x => x.path), ...raw.documents.map(d => d.path),
   ...raw.messages.map(m => m.image_path), ...raw.animals.map(a => a.photo_path), ...raw.ledger.flatMap(e => e.receipt_paths || []), ...raw.payments.flatMap(p => p.proxy_photos || []),
+  ...[...raw.sick_cases, ...raw.daily_reports, ...raw.messages].map(x => x.voice_path), ...[...raw.payments, ...raw.inventory_issues].map(x => x.signature_path),
 ];
 
 async function loadAll(meId) {
