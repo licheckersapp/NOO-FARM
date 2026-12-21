@@ -4,7 +4,7 @@
 const NAV = [
   ['home', 'Home', 'home'], ['livestock', 'Livestock', 'paw'], ['health', 'Health calendar', 'calendar'], ['production', 'Production', 'drop'],
   ['money', 'Money', 'coins', () => can('see_finance')], ['people', 'People', 'users'], ['tasks', 'Jobs', 'check'], ['equipment', 'Equipment', 'box'],
-  ['library', 'Photos and documents', 'image'], ['map', 'Farm map', 'map'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
+  ['library', 'Photos and documents', 'image'], ['map', 'Farm map', 'map'], ['checks', 'Checklists', 'check'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
   ['settings', 'Settings', 'gear'],
 ];
 const TABS = ['home', 'livestock', 'tasks', 'chat'];
@@ -40,6 +40,7 @@ function openTarget(t) {
   if (t.view === 'money') openFinance(t.open);
   else if (t.view === 'tasks') openTask(t.open);
   else if (t.view === 'equipment') openItem(t.open);
+  else if (t.view === 'checks') Acts['checks.run']({ id: t.open });
   else if (t.view === 'people') (t.tab === 'pay' ? openPayment(t.open) : openPerson(t.open));
 }
 

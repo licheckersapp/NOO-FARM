@@ -86,6 +86,10 @@ function shape(raw) {
     by: a.created_by, ts: a.created_at, edits: mapEdits(a.edits),
   }));
   out.places = raw.farm_places.filter(p => p.status === 'ok').map(p => ({ id: p.id, name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, note: p.note, by: p.created_by, ts: p.created_at, edits: mapEdits(p.edits) }));
+  const lists = raw.checklists.map(l => ({ id: l.id, title: l.title, about: l.about, sec: l.section_id, items: l.items || [], status: l.status, by: l.created_by, ts: l.created_at, edits: mapEdits(l.edits) }));
+  out.checklists = lists.filter(l => l.status === 'active');
+  out.oldLists = Object.fromEntries(lists.map(l => [l.id, l]));   // put-away lists still name their old records
+  out.checkRuns = raw.checklist_runs.map(r => ({ id: r.id, list: r.checklist_id, date: r.run_date, items: r.items || [], answers: r.answers || {}, problems: r.problems, note: r.note, status: r.status, by: r.created_by, ts: r.created_at }));
   out.moves = raw.group_moves.map(m => ({
     id: m.id, from: m.from_category, to: m.to_category, sec: secOfCat[m.from_category], qty: m.qty, date: m.move_date, reason: m.reason,
     animalIds: m.animal_ids || [], status: m.status, voidReason: m.void_reason, by: m.created_by, ts: m.created_at,
@@ -159,7 +163,7 @@ const LOAD = [
   ['health_schedules'], ['health_done'], ['products'], ['price_history'], ['milk_records', '*', ['record_date', 'asc']], ['land_plots'],
   ['ledger', '*', ['entry_date', 'desc']], ['payments', '*', ['paid_on', 'desc']], ['tasks'], ['task_proofs'], ['inventory_items'], ['inventory_issues'],
   ['documents', '*', ['created_at', 'desc']], ['channels'], ['channel_members'], ['messages', '*', ['created_at', 'asc']], ['message_receipts'], ['message_reactions'],
-  ['farm_places', '*', ['name', 'asc']], ['notifications', '*', ['created_at', 'desc']], ['audit_log', '*', ['at', 'desc']],
+  ['farm_places', '*', ['name', 'asc']], ['checklists', '*', ['title', 'asc']], ['checklist_runs', '*', ['created_at', 'desc']], ['notifications', '*', ['created_at', 'desc']], ['audit_log', '*', ['at', 'desc']],
 ];
 const PHOTO_PATHS = raw => [
   ...raw.sale_details.flatMap(d => (d.photos || []).map(p => p.path)), ...raw.sick_cases.flatMap(s => (s.photos || []).map(p => p.path)),

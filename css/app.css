@@ -523,3 +523,18 @@ polyline.ch-line{fill:none}
 .pick-map{height:240px;border-radius:12px;border:1px solid var(--line);background:#e8e4d8;z-index:0}
 .pick-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
 .pad{padding:16px}
+
+/* checklists */
+.check-item{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;margin-bottom:8px}
+.check-item input[name^="lbl_"]{min-width:0}
+.check.sm{font-size:13px;margin:0;white-space:nowrap}
+@media (max-width:620px){.check-item{grid-template-columns:1fr auto;padding:10px;border:1px solid var(--line);border-radius:12px} .check-item input[name^="lbl_"]{grid-column:1/-1}}
+.yesno{border:0;padding:0;margin:0 0 14px} .yesno legend{font-weight:600;margin-bottom:6px;padding:0}
+.yesno label{display:inline-flex;margin-right:8px}
+.yesno input{position:absolute;opacity:0;pointer-events:none}
+.yesno label span{display:inline-flex;gap:6px;align-items:center;padding:10px 18px;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);font-weight:600;min-width:96px;justify-content:center}
+.yesno input:checked+span{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.yesno label.no input:checked+span{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.yesno input:focus-visible+span{outline:3px solid color-mix(in srgb,var(--accent) 70%,transparent)}
+.answers{list-style:none;padding:0;margin:8px 0} .answers li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.answers li.no{background:var(--bad-bg);margin:0 -10px;padding:10px}

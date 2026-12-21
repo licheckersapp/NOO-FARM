@@ -530,6 +530,20 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringi
     const r = (await sql("select lat, lng, gps_acc from daily_reports where comments = 'Report with location'"))[0];
     eq(`${r.lat}/${r.lng}/${r.gps_acc}`, '0.3476/32.5825/9', 'the report keeps where it was sent from');
   });
+  await check('checklists: the owner makes one, a worker fills it in, a "no" is a problem', async () => {
+    await ev(dad, "go('checks')"); await wait(300);
+    await act(dad, '[data-act="checks.new"]'); await wait(250);
+    await dad.evaluate(() => { const f = document.querySelector('#modal-form'); f.lbl_0.value = 'Water troughs full'; f.lbl_1.value = 'Cows counted'; f.kind_1.value = 'number'; });
+    await submit(dad, { title: 'Morning kraal check', about: 'Before milking' }); await wait(800);
+    const cl = (await sql("select id, jsonb_array_length(items) n from checklists where title = 'Morning kraal check'"))[0];
+    eq(cl.n, 2, 'empty rows are left out');
+    await ev(kato, `reload().then(() => { go('checks'); Acts['checks.fill']({ id: '${cl.id}' }); })`); await wait(500);
+    await kato.evaluate(() => { const f = document.querySelector('#modal-form'); f.querySelector('.yesno label.no input').checked = true; f.querySelector('input[type=number]').value = '40'; });
+    await submit(kato, {}); await wait(800);
+    const run = (await sql('select problems, answers from checklist_runs where checklist_id = $1', [cl.id]))[0];
+    eq(run.problems, 1, 'the "no" counts as a problem');
+    eq((await sql("select count(*)::int n from notifications where text like 'Morning kraal check: Water troughs full%'"))[0].n >= 1, true, 'the owner side is told');
+  });
   await check('back on the first page stays and asks for a second press', async () => {
     const fresh = await person('dev@example.test', 'testpass123');
     await fresh.evaluate(() => history.back()); await wait(350);
