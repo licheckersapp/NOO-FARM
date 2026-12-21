@@ -17,7 +17,7 @@ const avatar = (id, size = 32) => {
 const person = id => `<span class="who">${avatar(id, 22)} ${esc(nameOf(id))}</span>`;
 const empty = (title, text) => `<div class="empty"><b>${esc(title)}</b><span>${esc(text || '')}</span></div>`;
 const lockNote = text => `<div class="lock">${ico('lock', 16)} <span>${esc(text)}</span></div>`;
-const pageHead = (title, sub, actions = '') => `<header class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div><div class="head-actions">${actions}</div></header>`;
+const pageHead = (title, sub, actions = '') => `<header class="page-head"><div><h1>${esc(t(title))}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div><div class="head-actions">${actions}</div></header>`;
 const btn = (label, act, data = {}, cls = '') => `<button class="btn ${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${label}</button>`;
 const tabs = (items, current, act) => `<div class="seg" role="tablist">${items.map(([k, l]) => `<button role="tab" aria-selected="${k === current}" class="${k === current ? 'on' : ''}" data-act="${act}" data-k="${esc(k)}">${l}</button>`).join('')}</div>`;
 const chips = (items, current, act) => `<div class="chips">${items.map(([k, l]) => `<button class="chip ${k === current ? 'on' : ''}" data-act="${act}" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
@@ -54,9 +54,10 @@ const row2 = (a, b) => `<div class="row2">${a}${b}</div>`;
 
 /* ---------- dialogs and drawers ---------- */
 function openModal({ title, body, submit = 'Save', danger = false, wide = false, onSubmit }) {
+  submit = t(submit);
   overlayToken++;
   formHandler = onSubmit;
-  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${esc(title)}</h3><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><form id="modal-form"><div class="modal-body">${body}</div><footer><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(submit)}</button></footer></form></div>`;
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${esc(title)}</h3><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><form id="modal-form"><div class="modal-body">${body}</div><footer><button type="button" class="btn ghost" data-act="close">${t('Cancel')}</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(submit)}</button></footer></form></div>`;
   document.body.classList.add('noscroll');
   labelTables($('#overlay'));
   AppHistory.sync();

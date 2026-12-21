@@ -4,12 +4,12 @@
 const NAV = [
   ['home', 'Home', 'home'], ['livestock', 'Livestock', 'paw'], ['health', 'Health calendar', 'calendar'], ['production', 'Production', 'drop'],
   ['money', 'Money', 'coins', () => can('see_finance')], ['people', 'People', 'users'], ['tasks', 'Jobs', 'check'], ['equipment', 'Equipment', 'box'],
-  ['library', 'Photos and documents', 'image'], ['map', 'Farm map', 'map'], ['checks', 'Checklists', 'check'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
+  ['library', 'Photos and documents', 'image'], ['map', 'Farm map', 'map'], ['checks', 'Checklists', 'list'], ['chat', 'Chat', 'chat'], ['audit', 'Audit trail', 'shield', () => can('see_audit')],
   ['settings', 'Settings', 'gear'],
 ];
 const TABS = ['home', 'livestock', 'tasks', 'chat'];
 const allowed = id => { const n = NAV.find(x => x[0] === id); return !!n && (!n[3] || n[3]()); };
-const navItems = () => NAV.filter(n => !n[3] || n[3]());
+const navItems = () => NAV.filter(n => !n[3] || n[3]()).map(([id, label, icon, f]) => [id, t(label), icon, f]);
 
 function navBadge(id) {
   const m = me();
@@ -60,7 +60,7 @@ function buildShell() {
 }
 function updateChrome() {
   $('#nav').innerHTML = navItems().map(([id, label, icon]) => { const n = navBadge(id); return `<button class="nav-item ${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}" ${ui.view === id ? 'aria-current="page"' : ''}>${ico(icon)}<span>${esc(label)}</span>${n ? `<b class="pip">${n}</b>` : ''}</button>`; }).join('');
-  $('#tabs').innerHTML = TABS.filter(allowed).map(id => { const n = NAV.find(x => x[0] === id); const c = navBadge(id); return `<button class="${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}">${ico(n[2], 22)}<span>${esc(n[1].split(' ')[0])}</span>${c ? `<b class="pip">${c}</b>` : ''}</button>`; }).join('') + `<button class="${TABS.includes(ui.view) ? '' : 'on'}" data-act="app.more">${ico('more', 22)}<span>More</span></button>`;
+  $('#tabs').innerHTML = TABS.filter(allowed).map(id => { const n = NAV.find(x => x[0] === id); const c = navBadge(id); return `<button class="${ui.view === id ? 'on' : ''}" data-act="nav" data-view="${id}">${ico(n[2], 22)}<span>${esc(t(n[1]).split(' ')[0])}</span>${c ? `<b class="pip">${c}</b>` : ''}</button>`; }).join('') + `<button class="${TABS.includes(ui.view) ? '' : 'on'}" data-act="app.more">${ico('more', 22)}<span>${t('More')}</span></button>`;
   const unreadN = S.notes.filter(n => n.to === S.meId && !n.read).length;
   const pip = $('#bell-pip'); pip.hidden = !unreadN; pip.textContent = unreadN;
   /* No signal: say so, and say what still works. Entries kept on the phone show as a count to tap. */
@@ -80,7 +80,7 @@ function render() {
   updateChrome();
   $('#main').innerHTML = Views[ui.view]();
   labelTables($('#main'));
-  document.title = `${NAV.find(n => n[0] === ui.view)[1]} · ${NOO.shortName}`;
+  document.title = `${t(NAV.find(n => n[0] === ui.view)[1])} · ${NOO.shortName}`;
   if (ui.view === 'home') animateCounters($('#main'));
   if (ui.view === 'production' && ui.prodTab === 'calc') calcUpdate();
   if (ui.view === 'chat') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
@@ -89,7 +89,7 @@ function render() {
 }
 
 const installItem = () => (Install.installed() ? '' : `<li><button data-act="install.go">${ico('phone')}<span>Install app on this device</span></button></li>`);
-Acts['app.more'] = () => openDrawer('Menu', `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}${installItem()}</ul>`);
+Acts['app.more'] = () => openDrawer(t('Menu'), `<ul class="menu-list">${navItems().map(([id, label, icon]) => `<li><button data-act="nav" data-view="${id}">${ico(icon)}<span>${esc(label)}</span>${navBadge(id) ? `<b class="pip">${navBadge(id)}</b>` : ''}</button></li>`).join('')}${installItem()}</ul>`);
 Acts['app.signout'] = () => {
   const n = Outbox.count();
   if (!n) { closeOverlay(); signOut(); return; }

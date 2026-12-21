@@ -28,6 +28,10 @@ Views.settings = () => {
     <p class="muted small">${esc(ROLES[m.role].blurb)}${isTop(m.role) ? '' : ' Only the owner or a manager can change your role.'}</p>
     <div class="card-actions">${btn(`${ico('edit', 16)} Edit my details`, 'ppl.edit', { id: m.id }, 'ghost')}</div></section>
 
+  <section class="card"><h3>Language</h3>
+    <p class="muted small">On this device only. Luganda covers the menus and main buttons for now, and is a draft until a Luganda speaker checks it.</p>
+    <div class="seg" role="radiogroup" aria-label="Language">${Object.entries(LANGS).map(([k, l]) => `<button role="radio" aria-checked="${k === lang}" class="${k === lang ? 'on' : ''}" data-act="set.lang" data-k="${k}">${esc(l)}</button>`).join('')}</div></section>
+
   <section class="card"><h3>Text size</h3>
     <p class="muted small">Makes all writing and buttons bigger on this device only.</p>
     <div class="seg" role="radiogroup" aria-label="Text size">${TEXT_SIZES.map(([k, label]) => `<button role="radio" aria-checked="${k === size}" class="${k === size ? 'on' : ''}" data-act="set.text" data-k="${k}">${label}</button>`).join('')}</div></section>
@@ -70,3 +74,5 @@ Acts['set.update'] = async () => {
     toast('Updating. The app will reload in a moment.');
   } catch { toast('Could not check. Are you online?', 'bad'); }
 };
+
+Acts['set.lang'] = d => { setLang(d.k); buildShell(); render(); };
